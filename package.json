@@ -1,0 +1,30 @@
+{
+  "name": "modellens",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {"node": ">=22.15.0"},
+  "scripts": {
+    "build": "node cloud/build.mjs",
+    "build:production": "npm run resources:refresh && node cloud/build.mjs --latest",
+    "resources:refresh": "python -X utf8 -m modellens.resources refresh",
+    "resources:verify": "python -X utf8 -m modellens.resources verify",
+    "resources:rollback": "python -X utf8 -m modellens.resources rollback",
+    "pricing:refresh": "npm run resources:refresh",
+    "dev": "npm run build && wrangler dev --local --ip 127.0.0.1",
+    "preview:admin": "npm run build && node scripts/preview-admin.mjs",
+    "deploy": "npm run build:production && wrangler deploy",
+    "deploy:check": "npm run build && wrangler deploy --dry-run",
+    "test:cloud": "node --test tests/cloud.test.mjs tests/provider_reports.test.mjs tests/cache_latency.test.mjs"
+  },
+  "dependencies": {
+    "eventsource-parser": "3.0.8",
+    "jose": "6.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "strip-ansi": "7.1.2",
+    "tar-stream": "3.1.7",
+    "wrangler": "4.171.0"
+  }
+}

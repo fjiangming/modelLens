@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModelLens · 公开检测台</title><link rel="stylesheet" href="/site.css">
+<script defer src="/vendor/lucide.js"></script><script defer src="/report-ui.js"></script>
+<script defer src="/report-core.js"></script><script defer src="/report-providers.js"></script><script type="module" src="/public.js"></script></head>
+<body id="ml-console-demo"><header class="cloud-header"><a href="#test" class="wordmark"><span><i data-lucide="scan-line"></i></span>ModelLens</a>
+<nav aria-label="工作区"><a href="#test" data-nav="test">模型检测</a><a href="#banks" data-nav="banks">公开题库</a><a href="#reports" data-nav="reports">我的报告</a></nav></header>
+<main class="cloud-main">
+<section id="test" data-page><header class="workspace-title"><h1>模型检测</h1><span class="local-label"><i data-lucide="monitor"></i> 浏览器直连</span></header>
+<div class="cloud-layout"><div class="run-column"><form id="run-form" autocomplete="off"><fieldset id="run-fields" disabled>
+<fieldset class="form-section"><legend>模型连接</legend>
+<label>模型服务地址<input id="base" type="url" placeholder="https://api.example.com/v1" required maxlength="2048" spellcheck="false"></label>
+<div class="form-grid"><label>协议<select id="protocol"><option value="chat">OpenAI Chat Completions</option><option value="responses">OpenAI Responses</option><option value="messages">Anthropic Messages</option></select></label>
+<label>模型 ID<input id="model" placeholder="服务商提供的模型 ID" required maxlength="160" spellcheck="false"></label></div>
+<label class="field-option" id="modern-field"><input type="checkbox" id="modern"><span>使用 max_completion_tokens</span></label>
+<label>模型 API 密钥<input type="password" id="model-key" autocomplete="new-password" spellcheck="false" maxlength="4096" placeholder="免密端点可留空" aria-describedby="key-note"></label>
+<p id="key-note" class="muted">密钥只发给模型服务商和本次授权的检测服务。公开站点的 Cloudflare Worker 不接收或保存密钥。</p>
+<label class="field-option"><input type="checkbox" id="remember"><span>在此浏览器记住此连接的密钥</span></label>
+</fieldset>
+<fieldset class="form-section"><legend>检测项目</legend><div id="checks"></div><div id="third-fields"></div></fieldset>
+<fieldset class="form-section" id="sampling"><legend>采样设置</legend><div id="bank-fields"><div class="options-grid" id="bank-choices"></div>
+<div class="form-grid">
+<div class="sampling-field"><label for="limit">抽题数（合计）</label><input type="number" id="limit" min="1" max="2000" value="3" aria-describedby="limit-hint" required>
+<small id="limit-hint">所选题库合并去重后合计抽题。填 3 时最多答 3 题，每题调用模型一次，输入用量按抽中的题目估算。</small></div>
+<div class="sampling-field"><label for="seed">抽题种子</label><input type="number" id="seed" min="0" max="4294967295" value="42" aria-describedby="seed-hint" required>
+<small id="seed-hint">题库和题数相同时，固定种子可抽到同一组题，便于比较不同模型。</small></div></div></div>
+<fieldset class="check-group" id="cache-fields" hidden disabled><legend>缓存采样</legend><div class="form-grid">
+<div class="sampling-field"><label for="cache-blocks">缓存前缀长度</label><select id="cache-blocks" aria-describedby="cache-blocks-hint"><option value="768" selected>日常检测 · 768 块</option><option value="1536">长上下文 · 1,536 块</option></select>
+<small id="cache-blocks-hint">日常档适合多轮观察。长上下文档用两倍长度的前缀，适合长文档或较高的缓存门槛。</small></div>
+<div class="sampling-field"><label for="cache-seed">缓存对照种子（可选）</label><input type="number" id="cache-seed" min="0" max="4294967295" step="1" placeholder="每次随机生成" aria-describedby="cache-seed-hint">
+<small id="cache-seed-hint">比较渠道时使用相同种子、长度和轮数。报告记录本次种子，便于复测。</small></div></div></fieldset>
+<div class="sampling-field" id="round-field"><label for="rounds">内置检测轮数</label><input type="number" id="rounds" min="1" max="12" value="10" aria-describedby="round-hint" required>
+<small id="round-hint"></small></div></fieldset>
+</fieldset></form>
+<section class="usage-estimate" id="estimate" aria-labelledby="estimate-title" hidden>
+<header><h2 id="estimate-title"><i data-lucide="calculator"></i>本次检测预估</h2><span id="usage-count"></span></header>
+<dl class="usage-summary" aria-live="polite" aria-atomic="true">
+<div><dt id="usage-cost-label">预计模型扣费（USD）</dt><dd id="usage-cost"></dd><dd id="usage-basis" class="usage-caption"></dd></div>
+<div><dt id="usage-total-label">预计 token 消耗</dt><dd id="usage-total"></dd>
+<dd class="usage-caption">输入 <span id="usage-input"></span> · 输出 <span id="usage-output"></span></dd></div></dl>
+<p class="usage-platform"><span id="usage-credit-label">预计第三方平台扣额</span> <strong id="usage-credits"></strong><small id="usage-credit-cost"></small></p>
+<p class="usage-hint" id="usage-hint"></p>
+<details id="usage-detail"><summary>各检测项用量</summary>
+<table class="usage-table"><thead><tr><th scope="col">检测项</th><th scope="col">输入 token</th><th scope="col">输出 token</th></tr></thead><tbody id="usage-rows"></tbody></table></details>
+<details id="usage-pricing"><summary>计价依据</summary>
+<p class="usage-hint" id="usage-rates"></p>
+<p class="usage-hint">按标准文本价估算，缓存按普通输入价计算。渠道倍率、缓存折扣和重试会影响最终账单。</p></details></section>
+<div class="action-strip"><button id="start" type="submit" form="run-form" class="ml-btn ml-primary" disabled><i data-lucide="play"></i>开始检测</button>
+<button type="button" id="stop" class="ml-btn" hidden><i data-lucide="square"></i>停止</button><output id="status" aria-live="polite">正在读取站点配置…</output></div>
+</div><aside><div class="privacy-title"><i data-lucide="shield-check"></i><h2>密钥与接收方</h2></div>
+<p>公开站点的 Cloudflare Worker 不接收、不存储检测密钥。密钥默认只在页面内存中使用，勾选记住后才写入此浏览器。</p>
+<dl class="recipient-list"><dt>模型服务</dt><dd id="recipient">尚未填写</dd><dt>第三方检测平台</dt><dd id="third-list">未选择</dd></dl>
+<p>模型服务商和本次授权的第三方可以读取发给它们的密钥，并按各自的政策处理。第三方检测可能计费。</p>
+<button class="ml-btn" type="button" id="clear-keys"><i data-lucide="eraser"></i>清除浏览器中的检测密钥</button>
+</aside></div></section>
+<section id="banks" data-page hidden><header class="workspace-title"><h1>公开题库</h1></header><div id="bank-directory"></div></section>
+<section id="reports" data-page hidden><header class="workspace-title"><h1>我的报告</h1>
+<button class="ml-btn" id="clear-reports"><i data-lucide="trash-2"></i>清空记录</button></header>
+<p class="muted">汇总报告保存在当前浏览器。第三方原报告的访问权限由对应平台管理。</p><div id="history"></div><div id="report"></div></section>
+<p role="status" aria-live="polite" id="notice"></p>
+</main><footer class="cloud-foot"><span>ModelLens</span><a href="/licenses.txt" target="_blank" rel="noopener noreferrer">数据与开源许可</a></footer></body></html>

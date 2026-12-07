@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "traceCommit": "09a0ae5009d943aa6cb5dd3c914b83b7e70826ac",
+  "files": {
+    "modellens/assets/dubias-sdk/index.mjs": "8295a66031f296b729f40fba59af2d7ccaaa55e3e29e77229a725edba936a474",
+    "modellens/assets/dubias-sdk/LICENSE": "238afb57e498990742f84b9ce6167b4e256ac06104a9938ce953bc41c14bea51",
+    "modellens/assets/dubias-sdk/package.json": "e7a9606fb6052ff136d756267d98535d4bbb6154429f0a24ac3cbc974879427e",
+    "modellens/assets/modeltrace/challenge-browser.js": "5d24f43c68f0f206d10b1bbdadd8b4903e600ba121bbc15f93f35cd0663425a2",
+    "modellens/assets/modeltrace/fingerprint-core.js": "41d2db86d6a9cf6b1e8a4b6e57bf334279babcd2cecfd9c4800fe3e7a8bf72f8",
+    "modellens/assets/modeltrace/unified_bank.json": "77e3a4b469ffdd8de4a546cc790cf71b72caf6e3de777ccb82e2ce9d39b697f7",
+    "modellens/assets/modeltrace/LICENSE": "238afb57e498990742f84b9ce6167b4e256ac06104a9938ce953bc41c14bea51",
+    "modellens/assets/gsm8k/test.jsonl": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+    "modellens/assets/bbeh.json": "14e77b3d6be68faa008d268abf53b1f8d2420ffdd762504a304dafc3f8d43026",
+    "modellens/assets/bbeh_evaluate.py": "c9c4f2365c3ae5baf672a79acc2bed4ecdc1c226d57b04a47aaf7b45d0ee27ae",
+    "modellens/assets/mbpp.jsonl": "ccf64ceae9c5403bf50a044cb6d505bfd2a2963ee58338ba268fd65beab92a9f",
+    "modellens/assets/humaneval.jsonl.gz": "b796127e635a67f93fb35c04f4cb03cf06f38c8072ee7cee8833d7bee06979ef",
+    "modellens/assets/mgsm-zh.tsv": "b2fa63151022370a0de1f4211c8c284eae74b0f5a3b003b1d5982c0d4a73f661",
+    "cloud/data/bazaar-estimate.json": "73ab11428431181040c9636c0b9ba0688105cdc834fabda19da88a3c4b93d1f1",
+    "cloud/data/cctest-estimate.json": "884c81606fade410ae91ebbb64e83962239319c37e96bf630a73a75e3ab197a9",
+    "cloud/data/model-prices.json": "bc04bf2831cb4649777d5cd6b50a69600ff93f7eb6ec5ef29f1a113d48246f36"
+  }
+}

@@ -1,0 +1,4 @@
+modellens/assets/** -text
+cloud/data/model-prices.json -text
+cloud/data/bazaar-estimate.json -text
+cloud/data/cctest-estimate.json -text
