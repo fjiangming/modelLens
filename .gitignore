@@ -1,4 +1,7 @@
+# Keep private data and retired workbench files out of site commits.
 .modellens/
+/modellens/
+/demo/
 .resource-cache/
 node_modules/
 __pycache__/
@@ -16,4 +19,3 @@ model-lens-selection-report.md
 .env.*
 *.sqlite3
 *.sqlite3-*
-demo/.state/

@@ -7,7 +7,7 @@
 | 能力与行为 | 题库作答、提示词被改写的迹象、首个文本响应时间和总延迟 |
 | 缓存与指纹 | 比较原样、改头、改尾三种缓存命中情况。Dubias 和 ModelTrace 都在浏览器中比对模型指纹 |
 | 第三方检测 | BazaarLink Probe、TestLLM 多模式、CCTest。站主可逐项开关，CCTest 默认关闭 |
-| 公开题库 | GSM8K、MGSM 中文、[18 道推理题](cloud/banks/reasoning-18.md)、[基础推理样题](cloud/banks/starter.md)，以及站主发布的自建题库。默认从所选题库合计抽 3 题 |
+| 公开题库 | [GSM8K](https://github.com/openai/grade-school-math)、[MGSM 中文](https://github.com/google-research/url-nlp/tree/main/mgsm)、[18 道推理题](cloud/banks/reasoning-18.md)、[基础推理样题](cloud/banks/starter.md)，以及站主发布的自建题库。默认从所选题库合计抽 3 题 |
 
 **密钥和报告归访客管理。** 密钥默认只在页面内存中使用，勾选「在此浏览器记住」后才保存在当前浏览器。浏览器把密钥直接发给待测模型服务，或访客逐项授权的第三方平台。接收请求的服务需要支持 HTTPS 并允许本站跨域访问。ModelLens 的 Worker 只保存站点配置和题库。
 
