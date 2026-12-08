@@ -1,20 +1,36 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ModelLens · 站点管理</title><link rel="stylesheet" href="/site.css"><script defer src="/vendor/lucide.js"></script><script type="module" src="/admin/app.js"></script></head>
-<body><header class="cloud-header"><a class="wordmark" href="/admin"><span><i data-lucide="scan-line"></i></span>ModelLens</a><span>站点管理</span></header>
-<main class="cloud-main"><header class="workspace-title"><h1>公开站点配置</h1><span class="local-label"><i data-lucide="lock-keyhole"></i>管理员</span></header>
+<body><div class="studio-shell">
+<aside class="studio-rail"><div class="rail-top"><div class="rail-brand">
+<a class="wordmark" href="/admin"><span class="wordmark-icon"><i data-lucide="scan-line" aria-hidden="true"></i></span><span class="wordmark-text"><span>ModelLens</span><small>ADMIN CONSOLE</small></span></a>
+<button type="button" class="icon-btn" id="theme-toggle" aria-label="切换深浅色主题" title="切换深浅色主题"><i data-lucide="moon" aria-hidden="true"></i></button></div>
+<nav class="rail-nav" aria-label="配置分区">
+<a href="#sec-checks" aria-current="page"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>开放检测项目</span></a>
+<a href="#sec-banks"><i data-lucide="library" aria-hidden="true"></i><span>内置公开题库</span></a>
+<a href="#sec-custom"><i data-lucide="file-code-2" aria-hidden="true"></i><span>自建题库管理</span></a></nav></div>
+<div class="rail-foot"><span class="dirty-badge" id="dirty-state" hidden>有未保存的更改</span>
+<div class="sandbox-card"><div class="sandbox-head"><span class="sandbox-title"><i data-lucide="lock-keyhole" aria-hidden="true"></i>权限与数据隔离</span><span class="sandbox-tag">ACCESS</span></div>
+<p>站点仅持久化检测目录与题库配置。访客检测密钥与个人报告均由访客浏览器本地管理。</p></div>
+<div class="rail-meta"><span>ModelLens Admin</span><a href="/licenses.txt" target="_blank" rel="noopener noreferrer">开源许可 ↗</a></div></div></aside>
+<main class="cloud-main"><div class="stage-inner">
+<header class="workspace-title"><div><h1>公开站点配置</h1><p class="workspace-sub">管理公开检测台开放的检测模块、开源基准题库与站点自建推理题集。</p></div><span class="local-label"><i data-lucide="lock-keyhole" aria-hidden="true"></i>管理员</span></header>
 <form id="settings" class="admin-form"><fieldset disabled id="fields">
-<fieldset class="form-section"><legend>开放检测项目</legend><p class="muted">保存后，访客刷新公开页即可看到勾选的平台。取消勾选会从公开页移除该平台。</p><div id="checks"></div></fieldset>
-<fieldset class="form-section"><legend>内置公开题库</legend><div class="options-grid" id="banks"></div></fieldset>
-<fieldset class="form-section"><legend>自建题库</legend>
-<div class="button-row"><button type="button" class="ml-btn" id="load-bank"><i data-lucide="file-input"></i>导入题库</button>
-<button type="button" class="ml-btn" id="export-bank"><i data-lucide="download"></i>导出题库 JSON</button></div>
+<fieldset class="form-section" id="sec-checks"><legend><span class="step-num">01</span>开放检测项目</legend><p class="muted">保存后，访客刷新公开页即可看到勾选的平台。取消勾选会从公开页移除该平台。</p><div id="checks"></div></fieldset>
+<fieldset class="form-section" id="sec-banks"><legend><span class="step-num">02</span>内置公开题库</legend><div class="options-grid" id="banks"></div></fieldset>
+<fieldset class="form-section" id="sec-custom"><legend><span class="step-num">03</span>自建题库</legend>
+<div class="bank-editor-head"><div class="button-row"><button type="button" class="ml-btn ml-btn-sm" id="load-bank"><i data-lucide="file-input" aria-hidden="true"></i>导入题库</button>
+<button type="button" class="ml-btn ml-btn-sm" id="export-bank"><i data-lucide="download" aria-hidden="true"></i>导出题库 JSON</button>
+<button type="button" class="ml-btn ml-btn-sm" id="clear-bank"><i data-lucide="eraser" aria-hidden="true"></i>清空草稿</button></div>
+<span class="tag" id="bank-status">未填写自建题库</span></div>
 <input type="file" id="bank-file" accept=".json,.md" hidden>
-<label>题库 JSON<textarea id="bank" rows="12" placeholder='{"title":"我的推理题","items":[{"id":"q01","text":"题干","answer":"B"}]}'></textarea></label>
+<label for="bank">题库 JSON（支持导入 Markdown 或直接编辑 JSON）<textarea id="bank" rows="12" spellcheck="false" placeholder='{"title":"我的推理题","items":[{"id":"q01","text":"题干","answer":"B"}]}'></textarea></label>
 <label class="field-option"><input type="checkbox" id="published"><span>公开题干和参考答案</span></label>
 <p class="callout">保存后立即生效。未公开的自建题库仅管理员可读。公开过的内容可能已被访客下载。</p></fieldset>
-<div class="button-row"><button type="submit" class="ml-btn ml-primary"><i data-lucide="save"></i>保存配置</button>
-<button type="button" class="ml-btn" id="backup"><i data-lucide="download"></i>备份配置</button>
-<button type="button" class="ml-btn" id="restore"><i data-lucide="upload"></i>从备份载入</button></div></fieldset>
-<input type="file" id="backup-file" accept=".json" hidden><button type="button" id="reload" class="ml-btn"><i data-lucide="refresh-cw"></i>读取已保存配置</button></form>
-<p id="notice" role="status" aria-live="polite">正在读取配置…</p><p class="muted">站点保存检测目录与题库。访客检测密钥与个人报告由访客浏览器管理。</p></main></body></html>
+<div class="admin-bar"><div class="button-row"><button type="submit" class="ml-btn ml-primary"><i data-lucide="save" aria-hidden="true"></i>保存配置</button>
+<button type="button" class="ml-btn" id="backup"><i data-lucide="download" aria-hidden="true"></i>备份配置</button>
+<button type="button" class="ml-btn" id="restore"><i data-lucide="upload" aria-hidden="true"></i>从备份载入</button></div>
+<span class="micro" id="revision-label">正在同步版本…</span></div></fieldset>
+<div class="button-row"><button type="button" id="reload" class="ml-btn"><i data-lucide="refresh-cw" aria-hidden="true"></i>读取已保存配置</button></div>
+<input type="file" id="backup-file" accept=".json" hidden></form>
+<p id="notice" role="status" aria-live="polite">正在读取配置…</p></div></main></div></body></html>

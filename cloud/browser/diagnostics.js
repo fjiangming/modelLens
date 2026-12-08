@@ -81,11 +81,13 @@ async function cache(ctx,out) {
       trials.rounds.push(row);
     }
     const reported=trials.rounds.map(r=>r.read).filter(r=>r && r.cachedTokens!=null);
+    const readLatencies=trials.rounds.map(r=>r.read?.latencyMs).filter(Number.isFinite);
     const paired=reported.filter(r=>r.inputTokens>0);
     const hits=reported.filter(r=>r.cachedTokens>0).length;
     Object.assign(trials,{reported:reported.length,hits,readTokens:reported.length?sum(reported,'cachedTokens'):null,
       hitRatio:reported.length?hits/reported.length:null,
-      tokenRatio:paired.length?sum(paired,'cachedTokens')/sum(paired,'inputTokens'):null});
+      tokenRatio:paired.length?sum(paired,'cachedTokens')/sum(paired,'inputTokens'):null,
+      medianLatency:median(readLatencies)});
     if (reported.length!==ctx.spec.rounds) out.state='partial';
   }
 }

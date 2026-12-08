@@ -28,7 +28,7 @@ window.RunUI = (() => {
   const sub = (text,extra='') => `<div class="subhead"><h2>${h(text)}</h2>${extra}</div>`;
   const stat = (name,val,foot,glyph) => `<div class="stat"><span class="stat-label">${icon(glyph)}${h(name)}</span><strong>${h(val)}</strong><span class="stat-foot">${h(foot)}</span></div>`;
   const raw = (value,label='原始结果') => value==null?'':`<details class="disclosure"><summary>${h(label)}</summary><pre>${h(typeof value==='string'?value:JSON.stringify(value,null,2))}</pre></details>`;
-  const facts = pairs => `<dl class="compact-dl">${pairs.map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v ?? '未上报')}</dd></div>`).join('')}</dl>`;
+  const facts = pairs => pairs.length ? `<dl class="compact-dl">${pairs.map(([k,v])=>`<div><dt>${h(k)}</dt><dd>${h(v ?? '未上报')}</dd></div>`).join('')}</dl>` : '';
   const table = (heads,rows) => `<div class="table-scroll"><table class="records"><thead><tr>${heads.map(t=>'<th scope="col">'+h(t)+'</th>').join('')}</tr></thead><tbody>${rows.map(cells=>'<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
   const sides = spec => spec.baseline ? [['target','待测'],['baseline','对照']] : [['target','待测']];
   const detail = (label,content) => `<details class="disclosure"><summary>${h(label)}</summary>${content}</details>`;
@@ -85,7 +85,8 @@ window.RunUI = (() => {
       const v=values[s];
       if(!v)return '';
       return '<b>'+name+'</b>'+facts([['读缓存命中率',pct(v.hitRatio)],['读缓存占输入',pct(v.tokenRatio)],
-        ['上报覆盖',(v.reported ?? 0)+' / '+spec.rounds],['读缓存 token',fmt(v.readTokens)],['首文本中位数',v.medianTTFT==null?'未上报':fmt(v.medianTTFT)+' ms']])+
+        ['上报覆盖',(v.reported ?? 0)+' / '+spec.rounds],['读缓存 token',fmt(v.readTokens)],
+        v.medianTTFT!=null?['首文本中位数',fmt(v.medianTTFT)+' ms']:['复读耗时中位数',v.medianLatency==null?'未上报':fmt(v.medianLatency)+' ms']])+
         (v.rounds||[]).map(r=>detail('第 '+r.round+' 轮 · '+(r.read?.cachedTokens==null?'未上报':fmt(r.read.cachedTokens)+' 个缓存 token'),
           '<b>预热</b>'+reply(r.warmup)+(r.read?'<b>复读</b>'+reply(r.read):'<p>预热未完成</p>'))).join('');
     }).join('')).join('');
@@ -136,18 +137,25 @@ window.RunUI = (() => {
       rewrite && stat('格式异常样本',fmt(rewrite.abnormal),rewrite.verdict||'等待采样','scan-text')
     ].filter(Boolean);
     const head=title(spec.profile.name+' · 检测报告',
-      action('export-report','导出可视化报告','file-down',run.id)+
+      action('expand-all','全部展开','chevrons-up-down',run.id)+
+      action('collapse-all','全部收起','minimize-2',run.id)+
+      action('export-report','导出可视化报告','file-down',run.id,true)+
       action('export-json','导出 JSON','download',run.id),run.id);
     const overview=`<div class="grades">${badge(run.state)} <span>${count} / ${spec.stages.length} 项已结束</span></div>`+(metrics.length?'<div class="strip outcome">'+metrics.join('')+'</div>':'')+
       facts([['待测型号',spec.profile.model],['连接协议',spec.profile.protocol],...(spec.baseline?[['对照',spec.baseline.name]]:[]),
         ['发起时间',time(run.created)],['最近更新',time(run.updated)],['随机种子',spec.seed]]);
-    const sections=Object.entries(results).filter(([key])=>!remoteIds.has(key)).map(([key,out])=>{
+    const providerHtml=ProviderReports.section(sources,results,run.imports || []);
+    const builtInKeys=Object.entries(results).filter(([key])=>!remoteIds.has(key));
+    const jumpItems=[...(providerHtml?[['providers','外部与指纹探针']]:[]),...builtInKeys.map(([key])=>[key,name(key)])];
+    const jumpBar=jumpItems.length>1?`<nav class="report-jump" aria-label="报告章节导航"><span>章节直达</span>${jumpItems.map(([key,label])=>`<button type="button" class="jump-chip" data-jump-section="${h(key)}">${h(label)}</button>`).join('')}</nav>`:'';
+    const sections=builtInKeys.map(([key,out])=>{
       const content=Object.hasOwn(renderers,key)?renderers[key](out,spec):sourceEvidence(out,spec.sources.find(s=>s.id===key),spec);
       const duration=out.ended && out.started?Math.max(0,out.ended-out.started).toFixed(1)+' s':'';
-      return `<details class="evidence-block" data-section="${h(key)}" open><summary>${h(name(key))} ${badge(out.state)} <small class="micro">${h(duration)}</small></summary>${out.error?'<p class="callout notice-warn">'+h(out.error)+'</p>':''}${content}</details>`;
+      const glyph=stages[key]?.[1] || 'file-check-2';
+      return `<details class="evidence-block" data-section="${h(key)}" open><summary>${icon(glyph)}${h(name(key))} ${badge(out.state)} <small class="micro">${h(duration)}</small></summary>${out.error?'<p class="callout notice-warn">'+h(out.error)+'</p>':''}${content}</details>`;
     }).join('');
-    return head+overview+
-      ProviderReports.section(sources,results,run.imports || [])+
+    return head+overview+jumpBar+
+      (providerHtml?'<div data-jump-target="providers">'+providerHtml+'</div>':'')+
       detail('检测配置与题库版本',raw({连接:spec.profile.url,对照:spec.baseline?.url,抽题数:spec.limit,轮次:spec.rounds,前缀块数:spec.blocks,输出上限:spec.maxTokens,题库:spec.banks,EvalScope:spec.evalscope,TestLLM:spec.testllm},'任务快照'))+sections;
   }
   return {time,fmt,badge,outside,sub,raw,facts,table,detail,renderReport};

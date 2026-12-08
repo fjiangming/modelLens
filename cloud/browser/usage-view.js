@@ -35,6 +35,14 @@ export function renderUsage(usage) {
   $('usage-input').textContent=range(usage.input);
   $('usage-output').textContent=range(usage.output);
   $('usage-credits').textContent=usage.credits+' 次';
+  const ioBar=$('usage-io-bar');
+  if (ioBar) {
+    const hasVolume=usage.input && usage.total && usage.total[1]>0;
+    const inShare=hasVolume?Math.max(4,Math.min(96,Math.round((usage.input[1]/usage.total[1])*100))):0;
+    ioBar.value=inShare;
+    if ($('usage-io-left')) $('usage-io-left').textContent=hasVolume?'输入占比 '+inShare+'%':'输入占比 --';
+    if ($('usage-io-right')) $('usage-io-right').textContent=hasVolume?'输出占比 '+(100-inShare)+'%':'输出占比 --';
+  }
   const incomplete=usage.rows.filter(r=>!r.input);
   $('usage-hint').textContent=incomplete.length?incomplete.map(r=>checks[r.id]+' · '+r.note).join('　'):
     usage.rows.length?'按所选采样规模估算，实际用量随分词、回复长度和重试次数变化。':'勾选检测项后显示用量。';
