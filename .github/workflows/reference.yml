@@ -21,11 +21,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version-file: '.node-version'
           cache: npm
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version-file: '.python-version'
       - run: npm ci
       - run: npm run resources:refresh
       - run: npm run test:cloud
@@ -35,7 +35,6 @@ jobs:
           MODELLENS_REFERENCE: latest
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - run: python tests/check_cloud_browser.py --fixture
-      - run: python tests/check_browser.py
       - name: Compare published reference
         id: reference
         if: github.event_name != 'push' && vars.MODELLENS_REFRESH_ENABLED == 'true'
@@ -64,7 +63,7 @@ jobs:
           PUBLISH_ENABLED: ${{ vars.MODELLENS_REFRESH_ENABLED }}
           CHANGED: ${{ steps.reference.outputs.changed }}
         run: |
-          echo "检测资源校验、单元测试和两套浏览器测试已通过。" >> "$GITHUB_STEP_SUMMARY"
+          echo "检测资源、单元测试、公开检测与后台访问的浏览器测试已通过。" >> "$GITHUB_STEP_SUMMARY"
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             echo "本次 main 推送已通过验证。绑定 Cloudflare Workers Builds 后，代码推送由其发布。" >> "$GITHUB_STEP_SUMMARY"
           elif [ "$PUBLISH_ENABLED" != true ]; then

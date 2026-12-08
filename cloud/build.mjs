@@ -10,6 +10,7 @@ import {extract} from 'tar-stream';
 import {build} from 'esbuild';
 import {banks} from './catalog.mjs';
 import {parseBankMarkdown} from './bank-markdown.mjs';
+import {parseBenchmark} from './benchmark.mjs';
 import seed from '../resources/seed.json' with {type:'json'};
 
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -19,11 +20,11 @@ const bytes=path=>readFile(source(path));
 const hash=(data,algorithm='sha256',encoding='hex')=>createHash(algorithm).update(data).digest(encoding);
 let active='seed';
 try {
-  await access(source('.modellens/resources/current.json'));
-  active=execFileSync('python',['-m','modellens.resources','active'],{cwd:root,encoding:'utf8'}).trim();
+  await access(source('.resource-cache/current.json'));
+  active=execFileSync('python',['-m','resources.update','active'],{cwd:root,encoding:'utf8'}).trim();
 } catch(e) {if(e.code!=='ENOENT' || e.syscall!=='access') throw e;}
 if (active!=='seed' && !/^[a-f0-9]{64}$/.test(active)) throw Error('Invalid resource snapshot');
-const resourceRoot=active==='seed'?root:source('.modellens/resources/'+active);
+const resourceRoot=active==='seed'?root:source('.resource-cache/'+active);
 const lock=active==='seed'?seed:JSON.parse(await readFile(join(resourceRoot,'manifest.json')));
 if (lock.schema!==1 || !/^[a-f0-9]{40}$/.test(lock.traceCommit) ||
     Object.keys(lock.files).sort().join()!==Object.keys(seed.files).sort().join()) throw Error('Invalid resource manifest');
@@ -37,12 +38,12 @@ async function output(path,data) {await writeFile(join(out,path),data);}
 for (const path of ['admin','vendor','data/fingerprint','modeltrace']) await mkdir(join(out,path),{recursive:true});
 for (const [from,to] of [
   ['cloud/public.html','index.html'],['cloud/admin.html','admin/index.html'],
-  ['demo/web/vendor/lucide.min.js','vendor/lucide.js'],['cloud/browser/report-ui.js','report-ui.js'],
-  ['modellens/web/evidence.js','report-core.js'],['modellens/web/provider-reports.js','report-providers.js']
+  ['cloud/vendor/lucide.min.js','vendor/lucide.js'],['cloud/browser/report-ui.js','report-ui.js'],
+  ['cloud/browser/evidence.js','report-core.js'],['cloud/browser/provider-reports.js','report-providers.js']
 ]) await copyFile(source(from),join(out,to));
-await output('site.css',Buffer.concat([await bytes('modellens/web/app.css'),await bytes('cloud/site.css')]));
-const notices=(await Promise.all(['demo/web/vendor/lucide-LICENSE','node_modules/strip-ansi/license','node_modules/ansi-regex/license',
-  'node_modules/eventsource-parser/LICENSE','cloud/data/models-dev-LICENSE','modellens/assets/gsm8k-LICENSE','modellens/assets/mgsm-zh-LICENSE'].map(bytes))).join('\n\n');
+await output('site.css',Buffer.concat([await bytes('cloud/base.css'),await bytes('cloud/site.css')]));
+const notices=(await Promise.all(['cloud/vendor/lucide-LICENSE','node_modules/strip-ansi/license','node_modules/ansi-regex/license',
+  'node_modules/eventsource-parser/LICENSE','cloud/data/models-dev-LICENSE','resources/assets/gsm8k-LICENSE','resources/assets/mgsm-zh-LICENSE'].map(bytes))).join('\n\n');
 for (const [id,{file,format,title,credit:author,url}] of Object.entries(banks)) {
   const data=format==='markdown'?await bytes(file):resourceBytes.get(file);
   const digest=lock.files[file];
@@ -55,19 +56,12 @@ for (const [id,{file,format,title,credit:author,url}] of Object.entries(banks)) 
     continue;
   }
   if (hash(data)!==digest) throw Error('Benchmark checksum mismatch: '+id);
-  const items=data.toString().trimEnd().split(/\r?\n/).map((line,i)=>{
-    let text,answer;
-    if (format==='jsonl') {
-      const row=JSON.parse(line);
-      text=row.question;answer=row.answer.split('####').at(-1).trim();
-    } else [text,answer]=line.split('\t');
-    return {id:id+'-'+String(i).padStart(4,'0'),text,answer};
-  });
+  const items=parseBenchmark(id,format,data.toString('utf8'));
   await output(outputPath,JSON.stringify({title,author,url,revision:digest,items}));
 }
 
 // The build reads only the redistributable seed archive or a verified public npm release.
-let archive=await bytes('modellens/assets/lmfpd-data.tgz');
+let archive=await bytes('resources/assets/lmfpd-data.tgz');
 let sri='sha512-YrawZwtoAPITC5yzEVXy1dFY97gjYk9rzLbzqF4YdDIK9QXRtqoZrvSpj0Q6VbVUmYe7fyNA5rw6OfFKnoDZDg==';
 if (process.env.MODELLENS_REFERENCE==='latest' || process.argv.includes('--latest')) {
   const meta=await fetch('https://registry.npmjs.org/lmfpd-data/latest',{redirect:'error',signal:AbortSignal.timeout(20000)});
@@ -95,13 +89,13 @@ unpack.on('entry',(header,stream,next)=>{
 });
 await pipeline(Readable.from([gunzipSync(archive,{maxOutputLength:64_000_000})]),unpack);
 if (!files.has('package/LICENSE')) throw Error('Missing reference license');
-const traceDir='modellens/assets/modeltrace/';
+const traceDir='resources/assets/modeltrace/';
 for (const name of ['challenge-browser.js','fingerprint-core.js','unified_bank.json']) {
   await output('modeltrace/'+name,resourceBytes.get(traceDir+name));
 }
 await output('modeltrace/worker.js',await bytes('cloud/browser/trace-worker.js'));
 await output('modeltrace/version.json',JSON.stringify({commit:lock.traceCommit,bankHash:lock.files[traceDir+'unified_bank.json']}));
-const sdkDir='modellens/assets/dubias-sdk/', sdkFile=join(resourceRoot,sdkDir,'index.mjs');
+const sdkDir='resources/assets/dubias-sdk/', sdkFile=join(resourceRoot,sdkDir,'index.mjs');
 const sdkHash=lock.files[sdkDir+'index.mjs'], sdk='lmfpd-sdk@'+JSON.parse(resourceBytes.get(sdkDir+'package.json')).version;
 await output('licenses.txt',notices+'\n\nModelTrace\n'+resourceBytes.get(traceDir+'LICENSE')+'\n\n'+sdk+'\n'+resourceBytes.get(sdkDir+'LICENSE')+'\n\nlmfpd-data\n'+files.get('package/LICENSE').toString());
 const manifest=files.get('package/bundle.json'), bank=JSON.parse(manifest);
@@ -114,7 +108,7 @@ await output('data/fingerprint/unified_bank.json',manifest);
 await output('data/fingerprint/shared_detector.bin',detector);
 await output('data/fingerprint/version.json',JSON.stringify({id:hash(manifest),detectorHash:spec.sha256,builtAt:bank.built_at,
   sdk,sdkHash,models:bank.models.map(m=>m.id)}));
-const bridge=source('modellens/fp_bridge.mjs'), dataset=join(out,'data/fingerprint');
+const bridge=source('resources/fp_bridge.mjs'), dataset=join(out,'data/fingerprint');
 const holds=JSON.parse(await bytes('tests/modeltrace-controls.json')).map(c=>({model:c.dubias,outputs:c.outputs}));
 execFileSync(process.execPath,['--permission','--no-addons',...[bridge,sdkFile,dataset].map(p=>'--allow-fs-read='+p),bridge,sdkFile],{
   input:JSON.stringify({action:'validate',snapshot:dataset,holds}),timeout:55000,

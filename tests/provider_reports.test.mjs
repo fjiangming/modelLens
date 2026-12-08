@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 globalThis.window = globalThis;
-await import('../demo/web/library.js');
-await import('../modellens/web/evidence.js');
-await import('../modellens/web/provider-reports.js');
+await import('../cloud/browser/report-ui.js');
+await import('../cloud/browser/evidence.js');
+await import('../cloud/browser/provider-reports.js');
 
 function panel(kind,raw,state='done') {
   return ProviderReports.section([{id:'src',name:'Fixture',kind}],{src:{raw,state}},[]);

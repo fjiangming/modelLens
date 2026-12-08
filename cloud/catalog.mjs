@@ -6,19 +6,19 @@ export const checks = {
 export const banks = {
   gsm8k: {
     title:'GSM8K', purpose:'用英文数学应用题检验多步算术推理。', credit:'OpenAI · MIT',
-    file:'modellens/assets/gsm8k/test.jsonl', format:'jsonl', url:'https://github.com/openai/grade-school-math'
+    file:'resources/assets/gsm8k/test.jsonl', format:'jsonl', url:'https://github.com/openai/grade-school-math'
   },
   'mgsm-zh': {
     title:'MGSM 中文', purpose:'用中文数学应用题检验题意理解和多步计算。', credit:'Google Research · CC BY 4.0',
-    file:'modellens/assets/mgsm-zh.tsv', format:'tsv', url:'https://github.com/google-research/url-nlp/tree/main/mgsm'
+    file:'resources/assets/mgsm-zh.tsv', format:'tsv', url:'https://github.com/google-research/url-nlp/tree/main/mgsm'
   },
   'reasoning-18': {
     title:'18 道推理题', purpose:'从 18 道选择、数值和逻辑推理题中抽题，按参考答案判分。',
-    credit:'站主选编 · SimpleBench、CMIMC 2025、BBEH', file:'demo/banks/reasoning-18.md', format:'markdown', since:3
+    credit:'站主选编 · SimpleBench、CMIMC 2025、BBEH', file:'cloud/banks/reasoning-18.md', format:'markdown', since:3
   },
   starter: {
     title:'基础推理样题', purpose:'用 6 道中文样题检验基础算术、概率和逻辑。',
-    credit:'ModelLens · 中文基础推理', file:'demo/banks/starter.md', format:'markdown', since:3
+    credit:'ModelLens · 中文基础推理', file:'cloud/banks/starter.md', format:'markdown', since:3
   }
 };
 export const sources = {

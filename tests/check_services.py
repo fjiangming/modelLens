@@ -2,7 +2,7 @@
 import argparse
 import json
 from playwright.sync_api import expect, sync_playwright
-from fixture import peer
+from model_fixture import peer
 
 
 def preview(port):

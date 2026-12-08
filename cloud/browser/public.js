@@ -200,7 +200,7 @@ function renderHistory() {
 }
 function showReport(run) {
   current=run;
-  $('report').innerHTML=RunUI.renderReport(run,{browser:true});
+  $('report').innerHTML=RunUI.renderReport(run);
   icons(); renderHistory();
 }
 function newReport(profile,plan) {
@@ -288,7 +288,7 @@ $('report').onclick=async e=>{
       const target=$('report').cloneNode(true);
       for (const el of target.querySelectorAll('[data-act],button')) el.remove();
       const css=await (await fetch('/site.css',{credentials:'omit'})).text();
-      download(current.id+'.html','<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>ModelLens 检测报告</title><style>'+css+'</style><body id="ml-console-demo"><main class="cloud-main">'+target.innerHTML+'</main></body></html>','text/html');
+      download(current.id+'.html','<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>ModelLens 检测报告</title><style>'+css+'</style><body><main class="cloud-main">'+target.innerHTML+'</main></body></html>','text/html');
     } catch(e) {message(e.message);}
   }
 };

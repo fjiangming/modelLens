@@ -11,15 +11,15 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from .transport import opener
+from .http_client import open_public
 
-PREFIX="modellens/assets/dubias-sdk/"
+PREFIX="resources/assets/dubias-sdk/"
 FILES={"index.js":"index.mjs","package.json":"package.json","LICENSE":"LICENSE"}
 BRIDGE=Path(__file__).with_name("fp_bridge.mjs").resolve()
 
 
 def get(url,limit):
-    with opener(url).open(url,timeout=30) as response:
+    with open_public(url,timeout=30) as response:
         data=response.read(limit+1)
     if len(data)>limit:
         raise ValueError("Dubias SDK 资源超过大小限制。")

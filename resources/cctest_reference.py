@@ -5,7 +5,7 @@ from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.request import Request
 
-from .transport import opener
+from .http_client import open_public
 
 
 class PublicDocument(HTMLParser):
@@ -37,7 +37,7 @@ class PublicDocument(HTMLParser):
 
 def document(page):
     url = "https://cctest.ai/" + page
-    with opener(url).open(Request(url, headers={"User-Agent": "ModelLens-resource-check"}), timeout=20) as response:
+    with open_public(Request(url, headers={"User-Agent": "ModelLens-resource-check"}), timeout=20) as response:
         data = response.read(2_000_001)
     if len(data) > 2_000_000:
         raise ValueError("CCTest 公开说明超过大小限制。")

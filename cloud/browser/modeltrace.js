@@ -1,6 +1,4 @@
-import {sample} from './model.js';
 import {workerCall} from './worker-call.js';
-import {scrub} from './privacy.js';
 
 async function asset(path,signal) {
   const response=await fetch(path,{credentials:'omit',redirect:'error',mode:'same-origin',signal});
@@ -46,20 +44,4 @@ export async function runTrace(out,ask,signal) {
     out.state=raw.decision==='insufficient'?(error && !outputs.length?'failed':'partial'):'done';
     if (error) out.error=error;
   } finally {worker.terminate();}
-}
-
-export async function workbenchTrace(profile,key,signal,progress) {
-  const out={state:'running',started:Date.now()/1000};
-  try {
-    await runTrace(out,async(prompt,options)=>{
-      progress();
-      try {return scrub(await sample(profile,key,prompt,signal,options),[key],0,false);}
-      catch (error) {signal.throwIfAborted(); return {error:error.message};}
-    },signal);
-  } catch (error) {
-    signal.throwIfAborted();
-    Object.assign(out,{state:'failed',error:error.message});
-  }
-  out.ended=Date.now()/1000;
-  return scrub(out,[key],0,false);
 }

@@ -6,6 +6,7 @@ import {handler,SiteSettings} from '../cloud/worker.mjs';
 import {isAdmin} from '../cloud/access.mjs';
 import {banks,initial,publicSettings,sourceBase,sources,testllmModes,validateSettings,withoutLegacyEvalScope} from '../cloud/catalog.mjs';
 import {parseBankMarkdown} from '../cloud/bank-markdown.mjs';
+import {parseBenchmark} from '../cloud/benchmark.mjs';
 import {destination,outbound,scrub} from '../cloud/browser/privacy.js';
 import {sample} from '../cloud/browser/model.js';
 import {execute,planChecks} from '../cloud/browser/diagnostics.js';
@@ -17,6 +18,15 @@ import priceList from '../cloud/data/model-prices.json' with {type:'json'};
 const admin='https://admin.example.test', site='https://lens.example.test';
 const env={ADMIN_HOST:'admin.example.test',ADMIN_EMAILS:'Owner@Example.test',ACCESS_TEAM_DOMAIN:'fixture.cloudflareaccess.com',ACCESS_AUD:'admin-audience'};
 const issuer='https://'+env.ACCESS_TEAM_DOMAIN;
+test('published benchmark IDs are stable and a malformed upstream answer fails the build',()=>{
+  const row={question:'What is 2+2?',answer:'2+2 = 4\n#### 4'};
+  assert.deepEqual(parseBenchmark('gsm8k','jsonl',JSON.stringify(row)),
+    [{id:'gsm8k-0000',text:row.question,answer:'4'}]);
+  assert.deepEqual(parseBenchmark('mgsm-zh','tsv','2+2=?\t4\n'),
+    [{id:'mgsm-zh-0000',text:'2+2=?',answer:'4'}]);
+  assert.throws(()=>parseBenchmark('gsm8k','jsonl',JSON.stringify({...row,answer:'no final answer'})));
+  for (const tsv of ['', 'Q\t', 'Q\tA\textra']) assert.throws(()=>parseBenchmark('mgsm-zh','tsv',tsv));
+});
 test('usage follows the sampled questions, cache pairs and independently billed provider submissions',()=>{
   const stage=(id,options={})=>estimateUsage({stages:[id],rounds:1,...options});
   const questions=draw([['custom',{title:'custom',items:[{text:'Q'}, {text:' Q '}, {text:'Another'}]}]],200,42);
@@ -145,7 +155,8 @@ test('admin HTML, scripts and APIs require Access before any storage or asset re
     assert.equal(response.status,403);
     assert.equal((await send(site+path,{headers:jwtHeaders(jwt)})).status,403);
   }
-  for (const path of ['/index.html','/admin%2Fapp.js','/admin.html','/api/workspace','/.modellens/workspace.sqlite3','/demo/.state/demo.sqlite3','/app.js'])
+  for (const path of ['/index.html','/admin%2Fapp.js','/admin.html','/api/workspace','/.modellens/workspace.sqlite3',
+    '/demo/.state/demo.sqlite3','/.resource-cache/current.json','/resources/seed.json','/app.js'])
     assert.equal((await send(site+path)).status,404);
   assert.equal((await send(site+'/api/runs',{method:'POST',body:'fixture'})).status,405);
   assert.equal((await send(admin+'/public.js')).status,404);

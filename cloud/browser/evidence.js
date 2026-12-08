@@ -5,7 +5,7 @@ window.RunUI = (() => {
   const labels = {queued:'排队中',running:'检测中',done:'已完成',pending:'等待中',partial:'部分完成',
     awaiting_keys:'等待浏览器密钥',interrupted:'已中断',failed:'失败',cancelled:'已取消',correct:'正确',wrong:'错误',missing:'未作答',
     unscored:'未判分',error:'请求失败',pass:'通过',mismatch:'有差异',unavailable:'未上报'};
-  const stages = {reasoning:['推理与编程','brain-circuit'],cache:['缓存命中','layers-3'],
+  const stages = {reasoning:['题库作答','brain-circuit'],cache:['缓存命中','layers-3'],
     fingerprint:['模型指纹','fingerprint'],rewrite:['提示词注入迹象','scan-text'],performance:['可用性与延迟','timer']};
   const time = ts => ts ? new Date(ts*1000).toLocaleString('zh-CN',{hour12:false}) : '尚无记录';
   const fmt = n => typeof n==='number' && Number.isFinite(n) ? n.toLocaleString('zh-CN',{maximumFractionDigits:2}) : '未上报';
@@ -16,9 +16,6 @@ window.RunUI = (() => {
   };
   function action(id, title, glyph, key='', primary=false) {
     return `<button type="button" class="ml-btn${primary?' ml-primary':''}" data-act="${h(id)}" data-key="${h(key)}">${icon(glyph)}${h(title)}</button>`;
-  }
-  function internal(key,title,glyph,primary=false) {
-    return `<a class="ml-btn${primary?' ml-primary':''}" href="#${h(key)}">${icon(glyph)}${h(title)}</a>`;
   }
   function outside(url,title) {
     try {
@@ -125,13 +122,11 @@ window.RunUI = (() => {
     }).join('');
   }
   const renderers={reasoning,cache,fingerprint,rewrite,performance};
-  function renderReport(run, {browser=false}={}) {
+  function renderReport(run) {
     const {spec,results}=run;
     const sources=spec.sources.filter(s=>s.kind!=='rule' && Object.hasOwn(results,s.id));
     const remoteIds=new Set(sources.map(s=>s.id));
     const name=s=>stages[s]?.[0] || spec.sources.find(x=>x.id===s)?.name || s;
-    const live=['queued','running'].includes(run.state);
-    const waiting=run.state==='awaiting_keys';
     const count=Object.values(results).filter(v=>!['running','pending'].includes(v.state)).length;
     const reasoning=results.reasoning?.targetSummary, same=results.cache?.groups?.same?.target, fp=results.fingerprint?.target, rewrite=results.rewrite;
     const metrics=[
@@ -141,23 +136,19 @@ window.RunUI = (() => {
       rewrite && stat('格式异常样本',fmt(rewrite.abnormal),rewrite.verdict||'等待采样','scan-text')
     ].filter(Boolean);
     const head=title(spec.profile.name+' · 检测报告',
-      (waiting?action('resume','继续检测','play',run.id,true):'')+
-      (live || waiting?action('cancel','取消任务','square',run.id):'')+(!browser && !live && !waiting && results.fingerprint?.target?.samples?.length?action('rescore','复核指纹','scan-search',run.id):'')+
-      (browser?'':action('attach','附加来源','paperclip',run.id))+
       action('export-report','导出可视化报告','file-down',run.id)+
-      (browser?action('export-json','导出 JSON','download',run.id):`<a class="ml-btn" href="/api/runs/${h(run.id)}/export" download>${icon('download')}导出 JSON</a>`),run.id);
+      action('export-json','导出 JSON','download',run.id),run.id);
     const overview=`<div class="grades">${badge(run.state)} <span>${count} / ${spec.stages.length} 项已结束</span></div>`+(metrics.length?'<div class="strip outcome">'+metrics.join('')+'</div>':'')+
-      facts([['待测型号',spec.profile.model],['连接协议',spec.profile.protocol],['对照',spec.baseline?.name||'未设置'],
+      facts([['待测型号',spec.profile.model],['连接协议',spec.profile.protocol],...(spec.baseline?[['对照',spec.baseline.name]]:[]),
         ['发起时间',time(run.created)],['最近更新',time(run.updated)],['随机种子',spec.seed]]);
     const sections=Object.entries(results).filter(([key])=>!remoteIds.has(key)).map(([key,out])=>{
       const content=Object.hasOwn(renderers,key)?renderers[key](out,spec):sourceEvidence(out,spec.sources.find(s=>s.id===key),spec);
       const duration=out.ended && out.started?Math.max(0,out.ended-out.started).toFixed(1)+' s':'';
       return `<details class="evidence-block" data-section="${h(key)}" open><summary>${h(name(key))} ${badge(out.state)} <small class="micro">${h(duration)}</small></summary>${out.error?'<p class="callout notice-warn">'+h(out.error)+'</p>':''}${content}</details>`;
     }).join('');
-    return head+(waiting?'<p class="callout notice-warn">服务已重启。「继续检测」会从当前浏览器读取密钥，继续剩余步骤或查询已提交的第三方任务。</p>':'')+
-      (spec.replayOf?internal('report/'+spec.replayOf,'打开原始采样报告','history'):'')+overview+
+    return head+overview+
       ProviderReports.section(sources,results,run.imports || [])+
       detail('检测配置与题库版本',raw({连接:spec.profile.url,对照:spec.baseline?.url,抽题数:spec.limit,轮次:spec.rounds,前缀块数:spec.blocks,输出上限:spec.maxTokens,题库:spec.banks,EvalScope:spec.evalscope,TestLLM:spec.testllm},'任务快照'))+sections;
   }
-  return {time,fmt,pct,badge,stages,action,internal,outside,title,sub,stat,raw,facts,table,detail,renderReport};
+  return {time,fmt,badge,outside,sub,raw,facts,table,detail,renderReport};
 })();

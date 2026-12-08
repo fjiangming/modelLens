@@ -3,7 +3,16 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
-const dir=process.argv[2];
+import {banks} from '../cloud/catalog.mjs';
+import {parseBenchmark} from '../cloud/benchmark.mjs';
+
+const root=process.argv[2];
+for (const [id, bank] of Object.entries(banks)) {
+  if (bank.format !== 'markdown') {
+    parseBenchmark(id, bank.format, await readFile(join(root, bank.file), 'utf8'));
+  }
+}
+const dir=join(root,'resources/assets/modeltrace');
 const context=vm.createContext({
   bankJSON:await readFile(join(dir,'unified_bank.json'),'utf8'),
   controlsJSON:await readFile(new URL('../tests/modeltrace-controls.json',import.meta.url),'utf8')

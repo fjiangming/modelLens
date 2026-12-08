@@ -7,10 +7,9 @@
   "scripts": {
     "build": "node cloud/build.mjs",
     "build:production": "npm run resources:refresh && node cloud/build.mjs --latest",
-    "resources:refresh": "python -X utf8 -m modellens.resources refresh",
-    "resources:verify": "python -X utf8 -m modellens.resources verify",
-    "resources:rollback": "python -X utf8 -m modellens.resources rollback",
-    "pricing:refresh": "npm run resources:refresh",
+    "resources:refresh": "python -X utf8 -m resources.update refresh",
+    "resources:verify": "python -X utf8 -m resources.update verify",
+    "resources:rollback": "python -X utf8 -m resources.update rollback",
     "dev": "npm run build && wrangler dev --local --ip 127.0.0.1",
     "preview:admin": "npm run build && node scripts/preview-admin.mjs",
     "deploy": "npm run build:production && wrangler deploy",

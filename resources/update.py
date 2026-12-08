@@ -1,4 +1,4 @@
-"""Content-addressed external detection assets, shared by the workbench and site build."""
+"""Refresh and verify the reference assets used to build the public site."""
 import argparse
 import hashlib
 import json
@@ -7,33 +7,28 @@ import os
 import re
 import subprocess
 import tempfile
-import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.request import Request
 from xml.etree import ElementTree
-from .transport import opener
+from .http_client import open_public
 from . import cctest_reference, sdk
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE = ROOT / ".modellens/resources"
+CACHE = ROOT / ".resource-cache"
 SEED = ROOT / "resources/seed.json"
-TRACE = "modellens/assets/modeltrace/"
+TRACE = "resources/assets/modeltrace/"
 PRICES = "cloud/data/model-prices.json"
 BAZAAR = "cloud/data/bazaar-estimate.json"
 CCTEST = "cloud/data/cctest-estimate.json"
-GRADER = "modellens/assets/bbeh_evaluate.py"
 REPOS = {
     "xqy2006/ModelTrace": {
         "static/challenge-browser.js": TRACE+"challenge-browser.js",
         "static/fingerprint-core.js": TRACE+"fingerprint-core.js",
         "static/data/unified_bank.json": TRACE+"unified_bank.json", "LICENSE": TRACE+"LICENSE"},
-    "openai/grade-school-math": {"grade_school_math/data/test.jsonl": "modellens/assets/gsm8k/test.jsonl"},
-    "google-research/url-nlp": {"mgsm/mgsm_zh.tsv": "modellens/assets/mgsm-zh.tsv"},
-    "google-deepmind/bbeh": {"bbeh/mini/data.json": "modellens/assets/bbeh.json", "bbeh/evaluate.py": GRADER},
-    "google-research/google-research": {"mbpp/mbpp.jsonl": "modellens/assets/mbpp.jsonl"},
-    "openai/human-eval": {"data/HumanEval.jsonl.gz": "modellens/assets/humaneval.jsonl.gz"},
+    "openai/grade-school-math": {"grade_school_math/data/test.jsonl": "resources/assets/gsm8k/test.jsonl"},
+    "google-research/url-nlp": {"mgsm/mgsm_zh.tsv": "resources/assets/mgsm-zh.tsv"},
 }
 
 
@@ -80,7 +75,7 @@ def active_key(cache=None):
 
 @contextmanager
 def activation_lock(cache):
-    # The workbench and CLI can publish to the same cache in separate processes.
+    # Concurrent builds must not publish different snapshots over the same pointer.
     with (cache/"activation.lock").open("a+b") as lock:
         if os.name=="nt":
             import msvcrt
@@ -136,7 +131,7 @@ def fetch_git_objects(repo,paths,stage,revision):
 def download_repo(repo,paths,stage):
     feed="https://github.com/"+repo+"/commits/HEAD.atom"
     try:
-        with opener(feed).open(feed,timeout=15) as response:
+        with open_public(feed,timeout=15) as response:
             tree=ElementTree.fromstring(response.read(512_000))
         revision=(tree.findtext("{*}entry/{*}id") or "").split("/")[-1]
     except (OSError,ElementTree.ParseError):
@@ -151,7 +146,7 @@ def download_repo(repo,paths,stage):
             url=(f"https://cdn.jsdelivr.net/gh/{repo}@{revision}/" if mirror else
                  f"https://raw.githubusercontent.com/{repo}/{revision}/")+source
             try:
-                with opener(url).open(Request(url,headers={"User-Agent":"ModelLens-resource-check"}),timeout=18) as response:
+                with open_public(Request(url,headers={"User-Agent":"ModelLens-resource-check"}),timeout=18) as response:
                     candidate=response.read(16_000_001)
                 if not 0<len(candidate)<=16_000_000:
                     raise ValueError("上游资源大小异常："+target)
@@ -170,8 +165,6 @@ def download_repo(repo,paths,stage):
 
 
 def validate(root,manifest):
-    from .catalog import CATALOG, parse_pack
-    from .grader_resource import load_grader
     seed=json.loads(SEED.read_bytes())
     if (manifest.get("schema")!=1 or set(manifest["files"])!=set(seed["files"]) or
             not re.fullmatch("[a-f0-9]{40}",manifest["traceCommit"])):
@@ -179,27 +172,18 @@ def validate(root,manifest):
     for name in seed["files"]:
         verified(root,manifest,name)
     cctest_reference.validate(json.loads((root/CCTEST).read_bytes()))
-    grader=load_grader(verified(root,manifest,GRADER))
-    if not grader("The answer is: (A).","a") or grader("B","A"):
-        raise ValueError("BBEH 评分回归失败。")
-    for key in CATALOG:
-        pack=parse_pack(key,root,manifest)
-        rows=pack["items"]
-        if not rows or len(rows)!=len({r["id"] for r in rows}) or not all(
-                isinstance(r["text"],str) and r["text"].strip() and r["answer"].strip() for r in rows):
-            raise ValueError("题库结构无效："+key)
     if b"MIT License" not in (root/TRACE/"LICENSE").read_bytes():
         raise ValueError("ModelTrace 许可已变更。")
-    subprocess.run(["node","--experimental-vm-modules",str(ROOT/"scripts/check-trace.mjs"),str(root/TRACE)],
+    subprocess.run(["node","--experimental-vm-modules",str(ROOT/"scripts/check-reference.mjs"),str(root)],
                    check=True,timeout=60)
-    sdk.validate(root/sdk.PREFIX,ROOT/"modellens/assets")
+    sdk.validate(root/sdk.PREFIX,ROOT/"resources/assets")
 
 
 def bazaar_estimates(dest):
     medians={}
     for model in ("claude-sonnet-4-6","claude-opus-4-8"):
         url="https://bazaarlink.ai/api/probe/run-estimate?model="+model
-        with opener(url).open(url,timeout=20) as response:
+        with open_public(url,timeout=20) as response:
             result=json.loads(response.read(65536))
         est=result["estimate"]
         pair=[est["medianInputTokens"],est["medianOutputTokens"]]
@@ -211,7 +195,7 @@ def bazaar_estimates(dest):
 
 
 def refresh(cache=None,fetch_repo=download_repo,price_runner=None,estimate_runner=bazaar_estimates,
-            sdk_runner=sdk.refresh,cctest_runner=cctest_reference.refresh,store=None):
+            sdk_runner=sdk.refresh,cctest_runner=cctest_reference.refresh):
     cache=cache or CACHE
     cache.mkdir(parents=True,exist_ok=True)
     previous=pointer(cache)
@@ -236,11 +220,6 @@ def refresh(cache=None,fetch_repo=download_repo,price_runner=None,estimate_runne
         trace_changed=any(files[k]!=old["files"][k] for k in files if k.startswith(TRACE))
         manifest={"schema":1,"files":files,"traceCommit":commits["xqy2006/ModelTrace"] if trace_changed else old["traceCommit"]}
         validate(stage,manifest)
-        if store is not None and files[sdk.PREFIX+"index.mjs"]!=old["files"].get(sdk.PREFIX+"index.mjs"):
-            bank=(store.doc("system","fingerprints") or {}).get("current")
-            if bank:
-                sdk.run({"action":"validate","snapshot":str(store.path.parent/"fingerprints"/bank),
-                         "holds":sdk.controls()+store.docs("fp-hold")},stage/sdk.PREFIX)
         key=identity(manifest)
         with activation_lock(cache):
             if previous!=pointer(cache):
@@ -275,22 +254,6 @@ def rollback(cache=None):
             raise ValueError("资源版本在回退期间已变更，请重试。")
         atomic_json(cache/"current.json",{"active":target,"previous":None,"blocked":current["active"]})
     return "已回退到 "+("内置快照" if target=="seed" else target[:12])
-
-
-def check(store):
-    try:
-        status=refresh(store=store)
-    except Exception as exc:
-        status="上游检查未通过，继续使用现有版本。"+str(exc)[:220]
-    store.put("system","resource-check",{"checked":time.time(),"message":status})
-
-
-def loop(stop,store):
-    while not stop.is_set():
-        last=store.doc("system","resource-check") or {}
-        if time.time()-last.get("checked",0)>=21600:
-            check(store)
-        stop.wait(60)
 
 
 if __name__=="__main__":

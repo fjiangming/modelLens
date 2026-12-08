@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from modellens import resources as res
-from modellens import cctest_reference as cctest
+from resources import update as res
+from resources import cctest_reference as cctest
 
 
 class ResourceUpdates(unittest.TestCase):
@@ -55,8 +55,8 @@ class ResourceUpdates(unittest.TestCase):
                 self.assertEqual(res.pointer(),first)
                 def broken(repo,paths,stage):
                     commit=upstream(repo,paths,stage)
-                    if res.GRADER in paths.values():
-                        (stage/res.GRADER).write_text("def evaluate_correctness(a,b):\n return open(a)\n","utf8")
+                    if res.TRACE+"LICENSE" in paths.values():
+                        (stage/res.TRACE/"LICENSE").write_text("Unknown license","utf8")
                     return commit
                 with self.assertRaises(ValueError):
                     update(broken)

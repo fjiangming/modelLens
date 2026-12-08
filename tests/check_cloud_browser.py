@@ -152,7 +152,7 @@ def main(base, admin=None):
             assert pack["title"] == title and len(pack["items"]) == count
             assert re.fullmatch(r"[a-f0-9]{64}", pack["revision"])
             sections = [f"## [{q['id']}]\n\n{q['text']}\n\n答案：{q['answer']}" for q in pack["items"]]
-            source = Path(__file__).resolve().parents[1] / "demo/banks" / (key + ".md")
+            source = Path(__file__).resolve().parents[1] / "cloud/banks" / (key + ".md")
             assert source.read_text(encoding="utf-8").endswith("\n\n".join(sections) + "\n")
         bank_usage = page.locator('[data-usage="reasoning"]')
         expect(bank_usage).to_contain_text("实际抽取 3 题")
@@ -433,7 +433,7 @@ def main(base, admin=None):
             starter.uncheck()
             publish_testllm.uncheck()
             publish_cctest.check()
-            maintenance_file = Path(__file__).resolve().parents[1] / "demo/banks/reasoning-18.md"
+            maintenance_file = Path(__file__).resolve().parents[1] / "cloud/banks/reasoning-18.md"
             staff.locator("#bank-file").set_input_files(maintenance_file)
             expect(staff.locator("#notice")).to_contain_text("已载入本页")
             expect(staff.locator("#published")).not_to_be_checked()
