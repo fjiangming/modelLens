@@ -1,4 +1,4 @@
-import {testllmModes} from '../catalog.mjs';
+import {dubiasReview,testllmModes} from '../catalog.mjs';
 import {cacheLengths,questionPrompt,sampling} from './sampling.js';
 import bazaarReference from '../data/bazaar-estimate.json' with {type:'json'};
 import cctestReference from '../data/cctest-estimate.json' with {type:'json'};
@@ -69,8 +69,10 @@ function stageUsage(id,config) {
     case 'rewrite': return workload(id,[rounds,rounds],[22,75],[6,sampling.rewriteMax],rounds+' 轮固定回执，每轮一次。');
     case 'performance': return workload(id,[rounds,rounds],[22,52],[1,sampling.latencyMax],rounds+' 轮延迟采样，每轮一次。');
     case 'fingerprint': {
-      const count=sampling.fingerprintSamples;
-      return workload(id,[count,count],[120,420],[580,1050],count+' 次采样，按每份输出 292 至 332 个整数估算。');
+      const {label,rounds,samplesPerRound}=dubiasReview;
+      const calls=samplesPerRound*rounds;
+      const note=label+'，'+rounds+' 轮 × '+samplesPerRound+' 次，共 '+calls+' 次模型直连。';
+      return workload(id,[calls,calls],[120,420],[580,1050],note);
     }
     case 'bazaar': {
       const medians=Object.values(bazaarReference);

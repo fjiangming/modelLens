@@ -1,4 +1,4 @@
-import {checks,sources} from '../catalog.mjs';
+import {checks,fingerprintMethods,sources} from '../catalog.mjs';
 
 export const $=id=>document.getElementById(id);
 export const h=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -78,13 +78,14 @@ export function checkbox(group,id,title,selected=false,desc='',disabled=false,gl
 
 export function checkOptions(available,selected,descriptions={},unavailable={}) {
   const isRemote=id=>Object.hasOwn(sources,id) && sources[id].execution!=='browser';
-  const builtIn=available.filter(id=>!isRemote(id));
+  const builtIn=available.filter(id=>!isRemote(id) && !Object.hasOwn(fingerprintMethods,id));
+  const fingerprints=Object.keys(fingerprintMethods).filter(id=>available.includes(id));
   const thirdParty=available.filter(isRemote);
-  return [['内置检测项',builtIn,'options-grid tile-grid-3'],['第三方检测项',thirdParty,'options-grid']]
+  return [['内置检测项',builtIn],['模型指纹检测',fingerprints],['第三方检测项',thirdParty]]
     .filter(([,ids])=>ids.length)
-    .map(([title,ids,gridClass])=>{
+    .map(([title,ids])=>{
       const options=ids.map(id=>checkbox('checks',id,checks[id],selected.includes(id),unavailable[id] || descriptions[id],!!unavailable[id],checkIcons[id] || 'sliders-horizontal')).join('');
-      return '<fieldset class="check-group"><legend>'+title+'</legend><div class="'+gridClass+'">'+options+'</div></fieldset>';
+      return '<fieldset class="check-group"><legend>'+title+'</legend><div class="options-grid">'+options+'</div></fieldset>';
     }).join('');
 }
 

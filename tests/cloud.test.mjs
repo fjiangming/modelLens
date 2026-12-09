@@ -234,6 +234,21 @@ test('existing catalogs gain only the two newly published banks once and honor s
     assert.equal((await app.send(site+'/data/unpublished.json')).status,404);
   }
 });
+test('old Fingerpoint-only settings and backups merge into Dubias and respect subsequent opt-outs',async()=>{
+  for (const checks of [['fingerprint','fingerpoint'],['fingerpoint'],['fingerprint','modeltrace'],['modeltrace'],[]]) {
+    const app=service({...initial,revision:4,catalogVersion:6,checks});
+    const catalog=async()=>(await app.send(site+'/api/catalog')).json();
+    const config=await catalog();
+    const expected=[...new Set(checks.map(id=>id==='fingerpoint'?'fingerprint':id))];
+    assert.deepEqual(config.checks,expected);
+    assert.deepEqual(validateSettings(withoutLegacyEvalScope({...initial,checks})).checks,expected);
+    assert.deepEqual(await catalog(),config);
+    assert.equal((await app.save({...initial,revision:config.revision,checks:['fingerpoint']})).status,200);
+    assert.deepEqual((await catalog()).checks,['fingerprint']);
+    assert.equal((await app.save({...initial,revision:config.revision+1,checks:[]})).status,200);
+    assert.deepEqual((await catalog()).checks,[]);
+  }
+});
 test('both maintained banks submit only the drawn prompts and grade answers by bank and item',async t=>{
   const previous=Object.getOwnPropertyDescriptor(globalThis,'location');
   Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:site}});

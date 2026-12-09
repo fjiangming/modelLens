@@ -1,5 +1,5 @@
 import {isAdmin} from './access.mjs';
-import {banks, defaultEndpoints, hostedIds, initial, isLocalPreview, publicSettings, sources, validateSettings, withoutLegacyEvalScope} from './catalog.mjs';
+import {banks, defaultEndpoints, hostedIds, initial, isLocalPreview, mergeDubiasChecks, publicSettings, sources, validateSettings, withoutLegacyEvalScope} from './catalog.mjs';
 
 const json = (data,status=200) => Response.json(data,{status});
 const failure = (message,status) => json({error:message},status);
@@ -7,7 +7,7 @@ const publicAssets=new Set(['/','/site.css','/public.js','/vendor/lucide.js','/r
   '/fingerprint.js','/data/fingerprint/unified_bank.json','/data/fingerprint/shared_detector.bin','/data/fingerprint/version.json',
   '/licenses.txt','/modeltrace/version.json','/data/resources.json']);
 const privateAssets=new Set(['/admin','/admin/','/admin/app.js']);
-const catalogSchema=5;
+const catalogSchema=7;
 
 async function readSettingsBody(request,defaults) {
   if (!request.body) throw Error('缺少配置');
@@ -46,6 +46,7 @@ export class SiteSettings {
       if (stored && previousVersion<catalogSchema) {
         current=withoutLegacyEvalScope(current);
         if (previousVersion<2 && !current.checks.includes('testllm')) current.checks=[...current.checks,'testllm'];
+        current.checks=mergeDubiasChecks(current.checks);
         const newBanks=Object.keys(banks).filter(id=>(banks[id].since ?? 1)>previousVersion);
         current.banks=[...new Set([...current.banks,...newBanks])];
         current.revision++;

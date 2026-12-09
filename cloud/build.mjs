@@ -8,7 +8,7 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {extract} from 'tar-stream';
 import {build} from 'esbuild';
-import {banks} from './catalog.mjs';
+import {banks,dubiasReview} from './catalog.mjs';
 import {parseBankMarkdown} from './bank-markdown.mjs';
 import {parseBenchmark} from './benchmark.mjs';
 import seed from '../resources/seed.json' with {type:'json'};
@@ -99,6 +99,9 @@ const sdkDir='resources/assets/dubias-sdk/', sdkFile=join(resourceRoot,sdkDir,'i
 const sdkHash=lock.files[sdkDir+'index.mjs'], sdk='lmfpd-sdk@'+JSON.parse(resourceBytes.get(sdkDir+'package.json')).version;
 await output('licenses.txt',notices+'\n\nModelTrace\n'+resourceBytes.get(traceDir+'LICENSE')+'\n\n'+sdk+'\n'+resourceBytes.get(sdkDir+'LICENSE')+'\n\nlmfpd-data\n'+files.get('package/LICENSE').toString());
 const manifest=files.get('package/bundle.json'), bank=JSON.parse(manifest);
+const dataPackage=JSON.parse(files.get('package/package.json'));
+if (dataPackage.name!=='lmfpd-data' || typeof dataPackage.version!=='string' || !dataPackage.version) throw Error('Invalid fingerprint data package');
+const dataVersion=dataPackage.version;
 if (bank.schema!=='lmfpd-data-v1' || bank.detector_schema!=='shared-detector-v2') throw Error('Unsupported fingerprint schema');
 const spec=bank.files['shared_detector.bin'];
 const compressed=Buffer.concat(spec.parts.map(part=>files.get('package/chunks/'+part)));
@@ -107,7 +110,7 @@ if (compressed.length!==spec.bytes || hash(detector)!==spec.sha256) throw Error(
 await output('data/fingerprint/unified_bank.json',manifest);
 await output('data/fingerprint/shared_detector.bin',detector);
 await output('data/fingerprint/version.json',JSON.stringify({id:hash(manifest),detectorHash:spec.sha256,builtAt:bank.built_at,
-  sdk,sdkHash,models:bank.models.map(m=>m.id)}));
+  sdk,sdkHash,dataVersion,models:bank.models.map(m=>m.id)}));
 const bridge=source('resources/fp_bridge.mjs'), dataset=join(out,'data/fingerprint');
 const holds=JSON.parse(await bytes('tests/modeltrace-controls.json')).map(c=>({model:c.dubias,outputs:c.outputs}));
 execFileSync(process.execPath,['--permission','--no-addons',...[bridge,sdkFile,dataset].map(p=>'--allow-fs-read='+p),bridge,sdkFile],{
@@ -130,9 +133,11 @@ const allowed=new Set(['index.html','admin/index.html','admin/app.js','vendor/lu
   ...['worker.js','fingerprint-core.js','challenge-browser.js','unified_bank.json','version.json'].map(n=>'modeltrace/'+n)]);
 const priceName='cloud/data/model-prices.json';
 const rates=JSON.parse(resourceBytes.get(priceName)).rates;
-const revisions={...lock.files,[priceName]:hash(JSON.stringify(rates)),dubias:hash(manifest),dubiasDetector:spec.sha256};
+const revisions={...lock.files,[priceName]:hash(JSON.stringify(rates)),dubias:hash(manifest),dubiasDetector:spec.sha256,dubiasDataVersion:dataVersion};
 const id=hash(JSON.stringify(Object.entries(revisions).sort(([a],[b])=>a.localeCompare(b,'en'))));
-await output('data/resources.json',JSON.stringify({schema:1,id,traceCommit:lock.traceCommit,files:lock.files,dubias:hash(manifest)}));
+await output('data/resources.json',JSON.stringify({schema:1,id,traceCommit:lock.traceCommit,files:lock.files,dubias:hash(manifest),
+  fingerprints:{dubias:{methods:['fingerprint'],modes:[dubiasReview.mode],sdk,sdkHash,dataVersion,bankHash:hash(manifest),detectorHash:spec.sha256},
+    modeltrace:{methods:['modeltrace'],commit:lock.traceCommit,bankHash:lock.files[traceDir+'unified_bank.json']}}}));
 async function checkInventory(dir='') {
   for (const entry of await readdir(join(out,dir),{withFileTypes:true})) {
     const path=(dir?dir+'/':'')+entry.name;

@@ -251,11 +251,9 @@ window.ProviderReports = (() => {
         [i+1,h(a.parsed),h(a.expected),h(a.error || (a.valid?'有效':'不足'))]))):'')+outside(out.url,'第三方原报告')+raw(data,imported?'导入的原始结果':browser?'查看本地比对结果':'查看第三方原始结果')+'</div></details>';
   }
   function section(sources,results,imports) {
-    const local=sources.filter(s=>s.execution==='browser');
-    const panels = sources.filter(s=>s.execution!=='browser').map(s=>sourcePanel(s,results[s.id]));
+    const panels = sources.map(s=>sourcePanel(s,results[s.id]));
     imports.forEach((item,index)=>panels.push(sourcePanel({id:String(index),name:item.name},item,true)));
-    const sectionOf=(name,rows)=>rows.length?'<section class="provider-section">'+sub(name,'<small>'+rows.length+' 份结果</small>')+rows.join('')+'</section>':'';
-    return sectionOf('浏览器指纹检测',local.map(s=>sourcePanel(s,results[s.id])))+sectionOf('第三方检测',panels);
+    return panels.length?'<section class="provider-section">'+sub('第三方检测','<small>'+panels.length+' 份结果</small>')+panels.join('')+'</section>':'';
   }
-  return {section,importedKind};
+  return {section,sourcePanel,importedKind};
 })();

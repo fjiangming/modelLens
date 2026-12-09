@@ -1,6 +1,6 @@
 export const sampling = {
   maxTokens:1024, blocks:768, cacheGroups:['same','head','tail'], cacheMax:32,
-  rewriteMax:128, latencyMax:32, fingerprintSamples:3, fingerprintMax:4096
+  rewriteMax:128, latencyMax:32, fingerprintMax:4096
 };
 export const cacheLengths=[sampling.blocks,1536];
 

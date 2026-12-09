@@ -1,4 +1,4 @@
-import {banks,checks,protocolIssue,sourceBase,sources,testllmModeIds,testllmModes} from '../catalog.mjs';
+import {banks,checks,fingerprintMethods,mergeDubiasChecks,protocolIssue,sourceBase,sources,testllmModeIds,testllmModes} from '../catalog.mjs';
 import {execute,planChecks} from './diagnostics.js';
 import {destination,vault} from './privacy.js';
 import {draw,sampling} from './sampling.js';
@@ -8,9 +8,8 @@ import {$,bindSecretToggles,checked,checkbox,checkOptions,download,h,icons,initT
 
 const descriptions={reasoning:'公开题库逐题作答、按参考答案判分',cache:'原样、改头、改尾分别预热和复读',
   rewrite:'观察固定输出差异，无法据此确认隐藏提示词',performance:'用短提示测量成功率、首文本和完整响应耗时',
-  fingerprint:'三次采样，使用 Dubias 参考库在浏览器评分',bazaar:'第三方渠道与协议探针',cctest:'第三方 Claude 渠道归因',
-  testllm:'检测 Claude 或 GPT 中转模型的协议指纹、推理表现或缓存率',
-  modeltrace:'浏览器直连模型，采集 3 份有效数字序列，用 ModelTrace 指纹库比对；密钥仅发往模型端点'};
+  ...fingerprintMethods,bazaar:'第三方渠道与协议探针',cctest:'第三方 Claude 渠道归因',
+  testllm:'检测 Claude 或 GPT 中转模型的协议指纹、推理表现或缓存率'};
 const roundPurposes={
   cache:'缓存检测每轮比较原样、改头、改尾三组，每组先预热再复读，每轮最多 6 次请求。重点比较缓存稳定性时可选 10 至 12 轮。',
   rewrite:'改写检测每轮核对一份指定输出，按轮次依次检验 JSON、中文回执和多行文本。',
@@ -156,14 +155,14 @@ function recipients() {
 }
 
 async function configure(data) {
-  catalog={...data,checks:data.checks.filter(id=>Object.hasOwn(checks,id))};
+  catalog={...data,checks:mergeDubiasChecks(data.checks).filter(id=>Object.hasOwn(checks,id))};
   if (!bankIds().length) unavailable.reasoning='站点尚未发布可用题库。';
   for (const id of catalog.checks.filter(id=>sourceIds.includes(id))) {
     bases[id]=sourceBase(id,catalog.endpoints?.[id],location.origin);
     if (!bases[id]) unavailable[id]='站点尚未配置可用的检测服务地址。';
   }
   for (const id of catalog.checks) preferred.add(id);
-  $('checks').innerHTML=checkOptions(catalog.checks,[],descriptions);
+  $('checks').innerHTML=checkOptions(catalog.checks,[],descriptions,unavailable);
   $('third-fields').innerHTML=catalog.checks.filter(id=>bases[id]).map(id=>{
     const source=sources[id];
     const auth=source.platformKey===false?'':
@@ -299,7 +298,7 @@ function renderHistory() {
 
 function showReport(run) {
   current=run;
-  $('report').innerHTML=RunUI.renderReport(run);
+  $('report').innerHTML=RunUI.renderReport(run,fingerprintMethods);
   renderHistory();
 }
 
@@ -500,7 +499,9 @@ $('protocol').onchange=()=>{
   applyProtocol(); updateSelection();
 };
 $('checks').onchange=e=>{
-  if (e.target.checked) preferred.add(e.target.value); else preferred.delete(e.target.value);
+  if (e.target.dataset.group==='checks') {
+    if (e.target.checked) preferred.add(e.target.value); else preferred.delete(e.target.value);
+  }
   updateSelection();
 };
 $('bank-choices').onchange=refreshEstimate;

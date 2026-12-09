@@ -1,8 +1,18 @@
 export const checks = {
   reasoning: '题库作答', cache: '缓存命中', rewrite: '提示词改写迹象',
-  performance: '可用性与延迟', fingerprint: '模型指纹',
-  bazaar: 'BazaarLink Probe', cctest: 'CCTest', testllm:'TestLLM', modeltrace:'ModelTrace'
+  performance: '可用性与延迟', fingerprint: 'Dubias/Fingerpoint', modeltrace:'ModelTrace',
+  bazaar: 'BazaarLink Probe', cctest: 'CCTest', testllm:'TestLLM'
 };
+export const dubiasReview={mode:'fingerpoint',label:'多轮复核（Fingerpoint）',rounds:3,samplesPerRound:3};
+export const fingerprintMethods={
+  fingerprint:`用 ${checks.fingerprint} 指纹库进行 ${dubiasReview.rounds} 轮复核，每轮采样 ${dubiasReview.samplesPerRound} 次，用末轮首选候选核对所填型号。`,
+  modeltrace:'浏览器直连模型，采集 3 份有效数字序列，用 ModelTrace 自己的指纹库判断是否接受归因。'
+};
+// In older catalogs either switch could publish the same Dubias engine.
+export function mergeDubiasChecks(ids) {
+  if (!Array.isArray(ids) || !ids.includes('fingerpoint')) return ids;
+  return [...new Set(ids.map(id=>id==='fingerpoint'?'fingerprint':id))];
+}
 export const banks = {
   gsm8k: {
     title:'GSM8K', purpose:'用英文数学应用题检验多步算术推理。', credit:'OpenAI · MIT',
@@ -139,7 +149,7 @@ export function validateSettings(value,defaults={}) {
       if (normalized!==defaults[id]) endpoints[id]=normalized;
     }
   }
-  return {revision:value.revision,checks:selection(value.checks,checks),banks:selection(value.banks,banks),custom,published:value.published,endpoints};
+  return {revision:value.revision,checks:selection(mergeDubiasChecks(value.checks),checks),banks:selection(value.banks,banks),custom,published:value.published,endpoints};
 }
 export function publicSettings(config) {
   const endpoints=Object.fromEntries(hostedIds.filter(id=>config.checks.includes(id) && config.endpoints?.[id])

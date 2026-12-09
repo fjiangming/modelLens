@@ -533,7 +533,7 @@ label:not(.field-option) {
   color: var(--sub);
 }
 
-input:not([type="checkbox"]):not([type="file"]), select, textarea {
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea {
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
@@ -546,12 +546,12 @@ input:not([type="checkbox"]):not([type="file"]), select, textarea {
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
 #base, #model, .secret-input input, textarea { font-family: var(--font-mono); font-size: 13px; }
-input:not([type="checkbox"]):not([type="file"]):hover:not(:disabled),
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):hover:not(:disabled),
 select:hover:not(:disabled),
 textarea:hover:not(:disabled) {
   border-color: var(--brand-border);
 }
-input:not([type="checkbox"]):not([type="file"]):focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus,
 select:focus,
 textarea:focus {
   outline: none;

@@ -1,11 +1,11 @@
-import {checks,banks,defaultEndpoints,hostedIds,validateBank,validateSettings,withoutLegacyEvalScope} from '../catalog.mjs';
+import {checks,banks,defaultEndpoints,fingerprintMethods,hostedIds,mergeDubiasChecks,validateBank,validateSettings,withoutLegacyEvalScope} from '../catalog.mjs';
 import {parseBankMarkdown} from '../bank-markdown.mjs';
 import {$,checkbox,checked,checkOptions,download,icons,initTheme,loadJSON,message} from './ui.js';
 
 const adminDescriptions={
   reasoning:'访客可从已启用题库抽题判分',cache:'原样、改头、改尾多轮缓存命中对比',
   rewrite:'核对结构化固定回执差异',performance:'测量流式首文本与总响应耗时',
-  fingerprint:'浏览器端 Dubias 模型指纹比对',modeltrace:'浏览器端 ModelTrace 数字序列指纹比对',
+  ...fingerprintMethods,
   bazaar:'第三方 BazaarLink 渠道与协议探针',cctest:'第三方 Claude 渠道归因（需平台密钥）',
   testllm:'第三方 Claude / GPT 多模式检测'
 };
@@ -47,7 +47,7 @@ function markClean() {
 }
 
 function display(config) {
-  $('checks').innerHTML=checkOptions(Object.keys(checks),config.checks,adminDescriptions);
+  $('checks').innerHTML=checkOptions(Object.keys(checks),mergeDubiasChecks(config.checks),adminDescriptions);
   $('banks').innerHTML=Object.entries(banks).map(([id,bank])=>checkbox('banks',id,bank.title,config.banks.includes(id),bank.purpose)).join('');
   $('bank').value=config.custom?JSON.stringify(config.custom,null,2):'';
   $('published').checked=config.published;

@@ -1,10 +1,10 @@
-import {banks,protocolIssue,sourceBase,sources,testllmModeIds,testllmModes} from '../catalog.mjs';
+import {banks,dubiasReview,protocolIssue,sourceBase,sources,testllmModeIds,testllmModes} from '../catalog.mjs';
 import {cachePrefix,questionPrompt,sampling} from './sampling.js';
 import {sample} from './model.js';
 import {destination,requestJSON,scrub} from './privacy.js';
 import {runTestLLM} from './testllm.js';
 import {runTrace} from './modeltrace.js';
-import {workerCall} from './worker-call.js';
+import {runDubias} from './fingerpoint.js';
 
 const now=()=>Date.now()/1000;
 const median=points=>{
@@ -115,27 +115,6 @@ async function latency(ctx,out) {
     p95:times.length?times[Math.ceil(.95*times.length)-1]:null};
   if (first.length!==samples.length) out.state=received.length?'partial':'failed';
 }
-async function fingerprint(ctx,out) {
-  const version=await (await fetch('/data/fingerprint/version.json',{credentials:'omit',redirect:'error',signal:ctx.signal})).json();
-  Object.assign(out,{snapshot:version.id,detectorHash:version.detectorHash,builtAt:version.builtAt,sdk:version.sdk,sdkHash:version.sdkHash});
-  const samples=[];
-  const worker=new Worker('/fingerprint.js',{type:'module',credentials:'omit'});
-  let analysis;
-  try {
-    const call=data=>workerCall(worker,{...data,sdkHash:version.sdkHash},ctx.signal);
-    const challenges=await call({op:'start',count:sampling.fingerprintSamples});
-    if (!Array.isArray(challenges) || challenges.length!==sampling.fingerprintSamples ||
-        challenges.some(c=>typeof c?.prompt!=='string' || c.prompt.length>8000 || !Number.isSafeInteger(c.expected_count)))
-      throw Error('Dubias 挑战格式无效。');
-    for (const c of challenges) samples.push({...await ctx.ask(c.prompt,{maxTokens:sampling.fingerprintMax}),prompt:c.prompt,expectedCount:c.expected_count});
-    analysis=await call({op:'score',outputs:samples.map(s=>({text:s.text||'',expected_count:s.expectedCount})),version});
-  } finally {worker.terminate();}
-  analysis.results=analysis.results.slice(0,5);
-  const norm=s=>s.toLowerCase().replace(/[._]/g,'-');
-  const covered=version.models.some(m=>norm(m)===norm(ctx.spec.profile.model));
-  out.target={samples,analysis,covered,verdict:!covered?'声称型号未收录':analysis.decision==='scored'?'库内候选，供复核':'证据不足'};
-  if (analysis.decision!=='scored') out.state=samples.every(s=>s.error)?'failed':'partial';
-}
 const pause=(ms,signal)=>new Promise((resolve,reject)=>{
   signal.throwIfAborted();
   const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},ms);
@@ -160,6 +139,7 @@ export function planChecks(selected,bases,protocol,requestedModes) {
   });
   const plan={stages:steps.map(step=>step.id),sources:steps.filter(step=>step.kind)};
   if (modes.length) plan.testllm={modes};
+  if (selected.includes('fingerprint')) plan.dubiasMode=dubiasReview.mode;
   return plan;
 }
 
@@ -204,7 +184,7 @@ async function remote(ctx,out,id,snapshot) {
   }
   throw Error('查询已到时限，可用任务 ID 到第三方查询。');
 }
-const checks={reasoning,cache,rewrite,performance:latency,fingerprint};
+const checks={reasoning,cache,rewrite,performance:latency,fingerprint:runDubias};
 export async function execute(run,{key,permissions,signal,progress}) {
   const secrets=[key,...Object.values(permissions).map(p=>p.token)].filter(Boolean).sort((a,b)=>b.length-a.length);
   let calls=0;

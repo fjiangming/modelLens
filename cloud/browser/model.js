@@ -11,7 +11,7 @@ function answerText(data,protocol) {
   return typeof content==='string'?content:parts(content);
 }
 
-async function readStream(response,protocol,start) {
+async function readStream(response,protocol,start,verifySample) {
   const {createParser}=await import('eventsource-parser');
   const reader=response.body?.getReader();
   if (!reader) throw Error('未收到流式响应内容。');
@@ -35,16 +35,21 @@ async function readStream(response,protocol,start) {
       throw Error('模型服务返回错误或未完成流式输出。');
     if (protocol==='chat') {
       const choice=data.choices?.[0], delta=choice?.delta?.content;
+      if (verifySample && (choice?.delta?.refusal || ['content_filter','length'].includes(choice?.finish_reason)))
+        throw Error('模型拒答或输出达到上限，此次指纹样本未计入评分。');
       append(typeof delta==='string'?delta:parts(delta));
       Object.assign(usage,data.usage);
       if (choice?.finish_reason) chatFinished=true;
     } else if (protocol==='messages') {
+      if (verifySample && ['refusal','max_tokens'].includes(data.delta?.stop_reason))
+        throw Error('模型拒答或输出达到上限，此次指纹样本未计入评分。');
       if (type==='content_block_start' && data.content_block?.type==='text') append(data.content_block.text);
       if (type==='content_block_delta' && data.delta?.type==='text_delta') append(data.delta.text);
       if (type==='message_start') Object.assign(usage,data.message?.usage);
       if (type==='message_delta') Object.assign(usage,data.usage);
       if (type==='message_stop') terminal=true;
     } else {
+      if (verifySample && type==='response.refusal.delta') throw Error('模型拒答，此次指纹样本未计入评分。');
       if (type==='response.output_text.delta') append(data.delta);
       if (type==='response.completed') {
         if (data.response?.error || ['failed','incomplete'].includes(data.response?.status)) throw Error('模型未完成流式输出。');
@@ -73,7 +78,7 @@ async function readStream(response,protocol,start) {
   }
 }
 
-export async function sample(profile, key, prompt, signal, {maxTokens=256, prefix='', suffix='', stream=false} = {}) {
+export async function sample(profile, key, prompt, signal, {maxTokens=256, prefix='', suffix='', stream=false, verifySample=false} = {}) {
   const {protocol,model}=profile;
   const url=destination(profile.url, protocol, location.origin,true);
   const headers={'Content-Type':'application/json'};
@@ -91,6 +96,7 @@ export async function sample(profile, key, prompt, signal, {maxTokens=256, prefi
   } else if (protocol==='responses') {
     body.input=text;
     body.max_output_tokens=maxTokens;
+    if (verifySample) body.store=false;
   } else {
     body.messages=[{role:'user',content:text}];
     body[profile.modernLimits?'max_completion_tokens':'max_tokens']=maxTokens;
@@ -99,13 +105,16 @@ export async function sample(profile, key, prompt, signal, {maxTokens=256, prefi
   const start=performance.now();
   const result=await requestData(url,{method:'POST',body:JSON.stringify(body),headers,signal,directModel:true},async response=>{
     if (stream && response.headers.get('content-type')?.toLowerCase().split(';')[0].trim()==='text/event-stream')
-      return readStream(response,protocol,start);
+      return readStream(response,protocol,start,verifySample);
     const data=await responseJSON(response);
     if (data.error || data.status==='failed' || (stream && data.status==='incomplete')) throw Error('模型服务报告请求失败。');
+    if (verifySample && (data.choices?.[0]?.message?.refusal || ['length','content_filter'].includes(data.choices?.[0]?.finish_reason) ||
+        ['max_tokens','refusal'].includes(data.stop_reason) || data.output?.some(item=>item.content?.some?.(part=>part.type==='refusal'))))
+      throw Error('模型拒答或输出达到上限，此次指纹样本未计入评分。');
     return {text:answerText(data,protocol),usage:data.usage || {},ttftMs:null,responseMode:'json'};
   });
   const latencyMs=Math.round(performance.now()-start);
-  if (stream && (typeof result.text!=='string' || !result.text.trim())) throw Error('延迟采样未收到可见文本。');
+  if (stream && (typeof result.text!=='string' || !result.text.trim())) throw Error('流式请求未收到可见文本。');
   const usage=result.usage;
   const cached=count(usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ??
     usage.cache_read_input_tokens ?? usage.prompt_cache_hit_tokens);

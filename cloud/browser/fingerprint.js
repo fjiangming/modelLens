@@ -1,22 +1,26 @@
 import {generateChallenges,loadDetector} from 'lmfpd-sdk';
-let loaded, snapshot;
-export {generateChallenges};
-export async function analyze(outputs, version) {
-  const next=version.id+'/'+version.detectorHash;
-  if (!loaded || snapshot!==next) {
-    snapshot=next;
-    loaded=loadDetector({source:'/data/fingerprint/'+next,cache:'unused'}).catch(error=>{
-      if (snapshot===next) loaded=undefined;
-      throw error;
-    });
-  }
-  return (await loaded).analyze(outputs);
+let detector;
+
+async function load(version) {
+  try {
+    const source='/data/fingerprint/'+version.id+'/'+version.detectorHash;
+    return await loadDetector({source,cache:'unused'});
+  } catch {throw Error('指纹库加载或校验失败，请刷新页面后重试。');}
 }
 
 self.onmessage=async({data})=>{
   try {
     if (data.sdkHash!==__SDK_HASH__) throw Error('SDK 快照已更新，请刷新页面。');
-    const result=data.op==='start'?generateChallenges(data.count):await analyze(data.outputs,data.version);
+    let result;
+    if (data.op==='load') {
+      detector=await load(data.version);
+      result=true;
+    } else if (data.op==='start') result=generateChallenges(data.count);
+    else if (data.op==='score' && (detector || data.version)) {
+      detector??=await load(data.version); // Older open pages pass the snapshot with their score request.
+      result=detector.analyze(data.outputs,{strict:false});
+    }
+    else throw Error('指纹引擎尚未就绪，请刷新页面。');
     self.postMessage({result});
   } catch (error) {self.postMessage({error:error.message});}
 };

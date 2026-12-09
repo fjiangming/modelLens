@@ -5,11 +5,21 @@
 | 可以检测什么 | 内容 |
 | --- | --- |
 | 能力与行为 | 题库作答、提示词被改写的迹象、首个文本响应时间和总延迟 |
-| 缓存与指纹 | 比较原样、改头、改尾三种缓存命中情况。Dubias 和 ModelTrace 都在浏览器中比对模型指纹 |
+| 缓存命中 | 比较原样、改头、改尾三种情况下的命中率 |
+| 模型指纹检测 | Dubias/Fingerpoint 和 ModelTrace 分别使用自己的指纹库，在浏览器中评分。站主可以分别开放这两项 |
 | 第三方检测 | BazaarLink Probe、TestLLM 多模式、CCTest。站主可逐项开关，CCTest 默认关闭 |
 | 公开题库 | [GSM8K](https://github.com/openai/grade-school-math)、[MGSM 中文](https://github.com/google-research/url-nlp/tree/main/mgsm)、[18 道推理题](cloud/banks/reasoning-18.md)、[基础推理样题](cloud/banks/starter.md)，以及站主发布的自建题库。默认从所选题库合计抽 3 题 |
 
 **密钥和报告归访客管理。** 密钥默认只在页面内存中使用，勾选「在此浏览器记住」后才保存在当前浏览器。浏览器把密钥直接发给待测模型服务，或访客逐项授权的第三方平台。接收请求的服务需要支持 HTTPS 并允许本站跨域访问。ModelLens 的 Worker 只保存站点配置和题库。
+
+### 如何选指纹方法
+
+| 方法 | 模型请求数 | 报告怎么看 |
+| --- | --- | --- |
+| Dubias/Fingerpoint | 3 轮，每轮 3 次，共 9 次 | 对照每轮排名，用第 3 轮首选候选核对所填型号。报告保留逐轮回答、完整排名和名称匹配依据 |
+| ModelTrace | 3 至 6 次 | 取得 3 份有效序列后，用自己的参考库给出接受归因、拒绝归因或证据不足 |
+
+勾选 Dubias/Fingerpoint 即执行多轮复核，token 和费用按 9 次模型请求估算。Fingerpoint 调用 Dubias 的 `lmfpd-sdk` 和 `lmfpd-data`。需要另一套指纹库的判断时，可同时勾选 ModelTrace。[Fingerpoint 参考实现](https://github.com/fjiangming/sub2api-extra/tree/main/degradation-detector)
 
 ## 1. 在 Cloudflare 发布网站
 
@@ -58,3 +68,5 @@
 | Secret | `CLOUDFLARE_API_TOKEN` | 有权部署该 Worker 的 Cloudflare API 令牌 |
 
 在仓库的 **Actions → Refresh detection resources → Run workflow** 可立即验证。工作流会校验资源，测试公开页和后台权限，只有资源内容变化且验证通过才发布。访客可通过公开域名的 `/data/resources.json` 查看当前版本。
+
+Dubias 多轮复核使用自动更新的官方 npm 指纹库和 SDK。发布前会校验包完整性、指纹数据 SHA-256，并用已知样本回归评分和浏览器三轮核验。ModelTrace 独立跟随上游 Git 快照。每份报告记录检测当时使用的版本，历史结果按原快照展示。

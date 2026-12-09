@@ -31,9 +31,12 @@ def main(base, admin=None):
         provider = "https://bazaarlink.ai"
         testllm = "https://testllm.ai"
         metric = {"result":{"dataset_pretty_name":"Fixture Math","metrics":[{"identity":{"name":"accuracy"},"score":0.5}]}}
-        controls = json.loads(Path("tests/modeltrace-controls.json").read_text("utf-8"))[0]
+        retained = json.loads(Path("tests/modeltrace-controls.json").read_text("utf-8"))
+        controls = retained[0]
         trace_calls = []
         trace_run = False
+        fingerpoint_calls = []
+        fingerpoint_run = False
 
         def respond(route):
             req = route.request
@@ -53,7 +56,16 @@ def main(base, admin=None):
                     content=controls["outputs"][len(trace_calls)%3]["text"]
                     trace_calls.append(req.url)
                 if body["stream"]:
-                    assert text.startswith("Return only READY.") and len(text) < 100
+                    if fingerpoint_run:
+                        # The first two rounds favor one candidate, the last round favors the requested model.
+                        index = len(fingerpoint_calls)
+                        assert index < 9 and body["model"] == controls["dubias"] and body["max_tokens"] == 4096
+                        content = retained[1 if index < 6 else 0]["outputs"][index % 3]["text"]
+                        fingerpoint_calls.append(req.url)
+                    elif body["max_tokens"] == 4096:
+                        assert body["model"] == "fixture-model"  # Mixed run, intentionally unscorable text.
+                    else:
+                        assert text.startswith("Return only READY.") and len(text) < 100
                     delta = json.dumps({"choices":[{"delta":{"content":content}}]})
                     route.fulfill(headers=headers, content_type="text/event-stream",
                                   body=": waiting\n\ndata: "+delta+"\n\ndata: [DONE]\n\n")
@@ -106,9 +118,11 @@ def main(base, admin=None):
         page.goto(base)
         expect(page.locator("#start")).to_be_enabled()
         builtin = page.get_by_role("group", name="内置检测项", exact=True)
+        fingerprints = page.get_by_role("group", name="模型指纹检测", exact=True)
         providers = page.get_by_role("group", name="第三方检测项", exact=True)
         expect(builtin.get_by_role("checkbox", name="题库作答", exact=True)).to_be_checked()
-        expect(builtin.get_by_role("checkbox")).to_have_count(6)
+        expect(builtin.get_by_role("checkbox")).to_have_count(4)
+        expect(fingerprints.get_by_role("checkbox")).to_have_count(2)
         expect(page.locator('[data-group="checks"]:enabled:not(:checked)')).to_have_count(0)
         expect(page.locator('[data-group="checks"]:disabled:checked')).to_have_count(0)
         expect(page.locator('[data-consent]:checked')).to_have_count(0)
@@ -133,7 +147,20 @@ def main(base, admin=None):
         rates = page.locator("#usage-rates")
         expect(page.locator("#usage-cost-label")).to_have_text("参考模型扣费（USD）")
         expect(basis).to_contain_text("待选型号，暂按 gpt-4.1")
-        trace_option=builtin.get_by_role("checkbox",name="ModelTrace",exact=True)
+        dubias=fingerprints.get_by_role("checkbox",name="Dubias/Fingerpoint",exact=True)
+        review_description = re.compile(r"^用 Dubias/Fingerpoint 指纹库进行 3 轮复核，每轮采样 3 次")
+        expect(fingerprints.get_by_role("checkbox",name="Fingerpoint",exact=True)).to_have_count(0)
+        trace_option=fingerprints.get_by_role("checkbox",name="ModelTrace",exact=True)
+        expect(dubias).to_be_checked()
+        expect(dubias).to_have_accessible_description(review_description)
+        expect(page.locator('#dubias-modes, input[name="dubias-mode"]')).to_have_count(0)
+        point_usage=page.locator('[data-usage="fingerprint"]')
+        expect(point_usage).to_contain_text("共 9 次模型直连")
+        expect(page.locator('[data-usage="fingerpoint"]')).to_have_count(0)
+        dubias.uncheck()
+        expect(point_usage).to_have_count(0)
+        dubias.check()
+        expect(point_usage).to_contain_text("共 9 次模型直连")
         expect(trace_option).to_be_checked()
         expect(trace_option).to_have_accessible_description(re.compile("浏览器直连"))
         expect(providers.get_by_role("checkbox", name="EvalScope", exact=True)).to_have_count(0)
@@ -337,7 +364,9 @@ def main(base, admin=None):
         rows=page.request.get(base+"/data/reasoning-18.json").json()["items"]
         assert picked["bankKey"]=="reasoning-18" and any((q["id"],q["text"])==(picked["id"],picked["text"]) for q in rows)
         assert picked["bankRevision"] == next(b["revision"] for b in stored["spec"]["banks"] if b["id"] == picked["bankKey"])
-        assert stored["results"]["fingerprint"]["target"]["analysis"]["results"] == []
+        multi = stored["results"]["fingerprint"]
+        assert multi["mode"] == "fingerpoint" and multi["verdictKey"] == "unscorable"
+        assert len(multi["rounds"]) == 3 and all(len(r["samples"]) == 3 and r["analysis"]["results"] == [] for r in multi["rounds"])
         assert len(stored["results"]["fingerprint"]["snapshot"]) == 64
         version=page.request.get(base+"/data/fingerprint/version.json").json()
         assert stored["results"]["fingerprint"]["sdkHash"]==version["sdkHash"] and len(version["sdkHash"])==64
@@ -348,7 +377,7 @@ def main(base, admin=None):
         expect(page.locator('[data-section="performance"]')).to_contain_text("首文本中位数")
         assert stored["results"]["rewrite"]["abnormal"] == rounds
         # Each round adds six cache requests, one rewrite and one latency sample.
-        assert len(external) == 12 + 8 * rounds, len(external)
+        assert len(external) == 18 + 8 * rounds, len(external)
         assert stored["spec"]["testllm"]["modes"] == ["standard","iq"]
         for mode in ["standard","iq"]:
             result = stored["results"]["testllm-"+mode]
@@ -411,6 +440,51 @@ def main(base, admin=None):
         page.locator("#clear-keys").click()
         expect(page.locator("#model-key")).to_have_value("")
         assert model_key not in page.evaluate("JSON.stringify(localStorage)")
+        page.locator("#select-none").click()
+        dubias.check()
+        expect(page.locator("#third-list")).to_have_text("未选择")
+        expect(page.locator("#sampling")).to_be_hidden()
+        page.locator("#model").fill(controls["dubias"])
+        page.locator("#model-key").fill(model_key)
+        previous = len(external)
+        fingerpoint_run = True
+        page.locator("#start").click()
+        point_panel = page.locator('[data-jump-target="fingerprints"] [data-section="fingerprint"]')
+        expect(point_panel).to_contain_text("末轮候选与所填型号相符", timeout=45000)
+        expect(page.locator('[data-jump-target="providers"]')).to_have_count(0)
+        saved = page.evaluate("JSON.parse(localStorage.getItem('modellens.public.reports.v1'))[0]")
+        assert saved["spec"]["stages"] == ["fingerprint"] and saved["spec"]["dubiasMode"] == "fingerpoint"
+        assert list(saved["results"]) == ["fingerprint"]
+        point = saved["results"]["fingerprint"]
+        assert point["state"] == "done" and point["verdictKey"] == "candidate_match"
+        assert [r["analysis"]["prediction"] for r in point["rounds"]] == [retained[1]["dubias"]]*2 + [controls["dubias"]]
+        assert point["comparison"]["method"] == "exact_id" and point["mode"] == "fingerpoint"
+        assert all(r["analysis"]["used_outputs"] == 3 and len(r["samples"]) == 3 for r in point["rounds"])
+        assert len(point["rounds"][0]["analysis"]["results"]) == len(version["models"]) > 5
+        manifest = page.request.get(base + "/data/resources.json").json()["fingerprints"]["dubias"]
+        assert manifest["methods"] == ["fingerprint"] and manifest["modes"] == ["fingerpoint"]
+        assert point["snapshot"] == manifest["bankHash"]
+        assert point["sdkHash"] == manifest["sdkHash"] and point["dataVersion"] == manifest["dataVersion"]
+        assert len(external) == previous + 9 and fingerpoint_calls == [model_url+"/chat/completions"]*9
+        assert model_key not in json.dumps(saved)
+        for action in ["export-json", "export-report"]:
+            with page.expect_download() as transfer:
+                page.locator(f'[data-act="{action}"]').click()
+            exported = transfer.value.path().read_text("utf8")
+            assert model_key not in exported and point["sdkHash"] in exported
+            assert ("candidate_match" if action=="export-json" else "末轮候选与所填型号相符") in exported
+        fingerpoint_run = False
+        page.get_by_role("link", name="模型检测").click()
+        previous = len(external)
+        # A publication race or damaged snapshot must fail before the first sample.
+        page.route("**/data/fingerprint/version.json", lambda route: route.fulfill(
+            json={**version,"detectorHash":"0"*64}))
+        page.locator("#start").click()
+        expect(point_panel).to_contain_text("校验失败", timeout=30000)
+        failed = page.evaluate("JSON.parse(localStorage.getItem('modellens.public.reports.v1'))[0]")
+        assert failed["state"] == "failed" and len(external) == previous
+        page.unroute("**/data/fingerprint/version.json")
+        page.get_by_role("link", name="模型检测").click()
         for url, method, headers, body in requests:
             if url.startswith(base + "/"):
                 record = json.dumps([url, headers, body])
@@ -426,6 +500,12 @@ def main(base, admin=None):
             expect(staff.locator("#fields")).to_be_enabled()
             publish_testllm = staff.get_by_role("checkbox",name="TestLLM",exact=True)
             publish_cctest = staff.get_by_role("checkbox",name="CCTest",exact=True)
+            staff_methods = staff.get_by_role("group",name="模型指纹检测",exact=True)
+            expect(staff_methods.get_by_role("checkbox")).to_have_count(2)
+            publish_point = staff_methods.get_by_role("checkbox",name="Dubias/Fingerpoint",exact=True)
+            expect(publish_point).to_be_checked()
+            expect(publish_point).to_have_accessible_description(review_description)
+            publish_point.uncheck()
             expect(publish_testllm).to_be_checked()
             expect(publish_cctest).not_to_be_checked()
             starter = staff.get_by_role("checkbox",name="基础推理样题",exact=True)
@@ -450,6 +530,8 @@ def main(base, admin=None):
             page.reload()
             expect(page.get_by_role("checkbox",name="基础推理样题",exact=True)).to_have_count(0)
             expect(testllm_check).to_have_count(0)
+            expect(dubias).to_have_count(0)
+            expect(trace_option).to_be_checked()
             expect(page.locator("#third-testllm")).to_have_count(0)
             expect(cctest).to_be_disabled()
             page.locator("#protocol").select_option("messages")
@@ -462,6 +544,7 @@ def main(base, admin=None):
             expect(publish_testllm).not_to_be_checked()
             expect(publish_cctest).to_be_checked()
             publish_testllm.check()
+            publish_point.check()
             publish_cctest.uncheck()
             starter.check()
             staff.locator("#published").check()
@@ -470,6 +553,8 @@ def main(base, admin=None):
             assert page.request.get(base+"/api/catalog").json()["custom"] == bank
             page.reload()
             expect(testllm_check).to_be_checked()
+            expect(dubias).to_be_checked()
+            expect(point_usage).to_contain_text("共 9 次模型直连")
             expect(cctest).to_have_count(0)
             site_bank = page.get_by_role("checkbox",name=bank["title"]+"（站点自建）",exact=True)
             expect(site_bank).to_have_accessible_description(re.compile("参考答案"))
@@ -482,11 +567,14 @@ def main(base, admin=None):
             staff.screenshot(path=shots / "cloud-admin.png")
             for option in staff.get_by_role("group",name="内置检测项",exact=True).get_by_role("checkbox").all():
                 option.uncheck()
+            for option in staff_methods.get_by_role("checkbox").all():
+                option.uncheck()
             staff.get_by_role("button",name="保存配置",exact=True).click()
             expect(staff.locator("#notice")).to_contain_text("版本 3")
             page.reload()
             expect(providers).to_be_visible()
             expect(builtin).to_have_count(0)
+            expect(fingerprints).to_have_count(0)
             expect(trace_option).to_have_count(0)
             testllm_check.uncheck()
             providers.get_by_role("checkbox",name="BazaarLink Probe",exact=True).check()

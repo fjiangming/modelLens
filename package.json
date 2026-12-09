@@ -14,7 +14,7 @@
     "preview:admin": "npm run build && node scripts/preview-admin.mjs",
     "deploy": "npm run build:production && wrangler deploy",
     "deploy:check": "npm run build && wrangler deploy --dry-run",
-    "test:cloud": "node --test tests/cloud.test.mjs tests/provider_reports.test.mjs tests/cache_latency.test.mjs"
+    "test:cloud": "node --test tests/cloud.test.mjs tests/provider_reports.test.mjs tests/cache_latency.test.mjs tests/fingerpoint.test.mjs"
   },
   "dependencies": {
     "eventsource-parser": "3.0.8",
